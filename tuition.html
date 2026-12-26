@@ -12,7 +12,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans
 header{background:var(--main);color:#fff;padding:16px;border-bottom:5px solid #f2b134}
 header a{color:#fff}
 main{max-width:560px;margin:auto;padding:16px}
-nav{display:flex;gap:6px}
+nav{display:flex;flex-wrap:wrap;gap:6px}nav button{flex:1 1 30%;width:auto}
 label{display:block;margin-top:10px}
 input,select,textarea,button{width:100%;padding:11px;font:inherit;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
@@ -27,11 +27,12 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
 </head>
 <body>
-<header><strong>DOKASES · Tuition</strong> · <a href="./">Nyumbani</a> · <a href="malipo.html">Malipo</a></header>
+<header><strong>DOKASES · Tuition</strong> · <a href="./">Nyumbani</a> · <a href="malipo.html">Malipo</a> · <a href="mahudhurio.html">Mahudhurio</a></header>
 <main>
 <p id="msg" role="status">Inapakia…</p>
+<div id="send"></div>
 <div id="app" hidden>
-<nav><button data-v="list">Wanafunzi</button><button data-v="form">+ Sajili</button><button data-v="imp">Pakia</button><button data-v="subs">Masomo na Madarasa</button></nav>
+<nav><button data-v="list">Wanafunzi</button><button data-v="form">+ Sajili</button><button data-v="imp">Pakia</button><button data-v="roll">Mwaka mpya</button><button data-v="subs">Masomo na Madarasa</button></nav>
 
 <section id="list">
   <input id="q" type="search" placeholder="Tafuta jina, namba, simu">
@@ -53,6 +54,7 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
   <label>Jina la mzazi<input name="jinaLaMzazi" required></label>
   <label>Simu 1<input name="simu1" type="tel" pattern="0[0-9]{9}" placeholder="07XXXXXXXX" required></label>
   <label>Simu 2<input name="simu2" type="tel"></label>
+  <label>Msajili<input name="msajili" readonly></label>
   <label>Mwaka wa masomo<input name="mwakaWaMasomo" type="number" required></label>
   <label>Mpango wa malipo<select name="mpangoWaMalipo"><option>MWEZI</option><option>MUHULA</option><option>MWAKA</option></select></label>
   <label>Eneo la mafunzo<select name="eneoLaMafunzo"><option>KITUONI</option><option>NYUMBANI</option></select></label>
@@ -69,6 +71,14 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
   <button id="go" hidden>Pakia wanafunzi</button>
 </section>
 
+<section id="roll" hidden>
+  <label>Kutoka mwaka<input id="from" type="number"></label>
+  <label>Kwenda mwaka<input id="to" type="number"></label>
+  <div id="maps"></div>
+  <div id="movers"></div>
+  <button id="move">Hamisha</button>
+</section>
+
 <section id="subs" hidden>
   <form id="sf"><label>Somo jipya<input id="sn" required></label><button>Ongeza</button></form>
   <div id="subrows"></div>
@@ -82,7 +92,7 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
 const { initializeApp } = await import(base + "app.js");
 const { getAuth, onAuthStateChanged } = await import(base + "auth.js");
-const { initializeFirestore, persistentLocalCache, doc, getDoc, collection, onSnapshot, writeBatch, query, where, getDocsFromServer, runTransaction, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
+const { initializeFirestore, persistentLocalCache, doc, getDoc, collection, onSnapshot, writeBatch, arrayUnion, query, where, getDocsFromServer, runTransaction, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
 
 const app = initializeApp({
   apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
@@ -96,7 +106,7 @@ const $ = id => document.getElementById(id);
 const say = t => $("msg").textContent = t;
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const fail = e => say("Imeshindikana: " + (e.code || e.message));
-let uid, perm = {}, students = [], enrols = [], subjects = [];
+let uid, myName = "", perm = {}, students = [], enrols = [], subjects = [];
 const f = $("f").elements;
 f.mwakaWaMasomo.value = new Date().getFullYear();
 
@@ -113,6 +123,7 @@ function edit(r) {
   editing = r;
   if (![...f.darasa.options].some(o => o.value === r.darasa)) f.darasa.add(new Option(r.darasa));
   for (const input of f) if (input.name && r[input.name] !== undefined) input.value = r[input.name];
+  f.msajili.value = r.msajili || "";
   const boxes = [...document.querySelectorAll("#picks input")];
   boxes.forEach(b => b.checked = (r.masomo || []).includes(b.value));
   (r.masomo || []).filter(m => !boxes.some(b => b.value === m)).forEach(m => {
@@ -144,7 +155,7 @@ async function remove(r) {
 }
 
 function show(v) {
-  for (const id of ["list", "form", "imp", "subs"]) $(id).hidden = id !== v;
+  for (const id of ["list", "form", "imp", "roll", "subs"]) $(id).hidden = id !== v;
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => { if (b.dataset.v === "form" && editing) { stopEdit(); say(""); } show(b.dataset.v); });
 
@@ -162,9 +173,12 @@ function drawList() {
     (!$("fy").value || String(r.mwakaWaMasomo) === $("fy").value) &&
     (!$("fc").value || r.darasa === $("fc").value) &&
     (!$("fs").value || r.hali === $("fs").value) &&
-    [r.jinaLaKwanza, r.jinaLaKati, r.jinaLaMwisho, r.namba, r.simu1].join(" ").toLowerCase().includes(q));
+    [r.jinaLaKwanza, r.jinaLaKati, r.jinaLaMwisho, r.namba, ...(r.nambaZaZamani || []), r.simu1].join(" ").toLowerCase().includes(q));
   $("rows").replaceChildren(el("p", found.length + " wanafunzi"), ...found.map(r => {
-    const item = el("div", `${r.namba || ""} · ${r.jinaLaKwanza || ""} ${r.jinaLaKati || ""} ${r.jinaLaMwisho || ""} · ${r.darasa} · ${(r.masomo || []).join(", ")} · ${r.simu1 || ""} · ${r.hali}`, "item");
+    const item = el("div", `${r.namba || ""} · ${r.jinaLaKwanza || ""} ${r.jinaLaKati || ""} ${r.jinaLaMwisho || ""} · ${r.darasa} · ${(r.masomo || []).join(", ")} · ${r.simu1 || ""} · ${r.hali}${r.msajili ? " · Msajili: " + r.msajili : ""}`, "item");
+    const sms = el("button", "Ujumbe wa usajili");
+    sms.onclick = () => offer(r.simu1, regText(`${r.jinaLaKwanza || ""} ${r.jinaLaMwisho || ""}`, r.darasa, day(r.tareheYaUsajili?.toDate?.() || new Date()), r.namba || ""));
+    item.append(sms);
     if (perm.hariri) {
       const btn = el("button", "Hariri");
       btn.onclick = () => edit(r);
@@ -199,9 +213,11 @@ function drawSubjects() {
   }));
 }
 
+let classNames = [];
 function drawClasses(rows) {
   rows.sort((a, b) => a.jina.localeCompare(b.jina, "sw", { numeric: true }));
-  options($("darasa"), "Chagua darasa", rows.filter(c => c.status === "active").map(c => c.jina));
+  classNames = rows.filter(c => c.status === "active").map(c => c.jina);
+  options($("darasa"), "Chagua darasa", classNames);
   $("classrows").replaceChildren(...rows.map(c => {
     const on = c.status === "active";
     const b = el("button", c.jina + (on ? " · Zima" : " (limezimwa) · Washa"));
@@ -252,7 +268,7 @@ $("f").onsubmit = async e => {
   const masomo = [...document.querySelectorAll("#picks input:checked")].map(i => i.value);
   if (!masomo.length) return say("Chagua angalau somo moja (au sajili masomo kwanza).");
   const s = editing ? doc(db, "students", editing.studentId) : doc(collection(db, "students"));
-  const { hali, umri, darasa, mwakaWaMasomo, mpangoWaMalipo, eneoLaMafunzo, kipindi, maelezo, ...mtu } = d;
+  const { msajili, hali, umri, darasa, mwakaWaMasomo, mpangoWaMalipo, eneoLaMafunzo, kipindi, maelezo, ...mtu } = d;
   let namba = editing?.namba;
   if (!editing && !navigator.onLine) return say("Usajili mpya unahitaji mtandao.");
   const person = { ...mtu, accountId: "AC-" + d.simu1 };
@@ -272,11 +288,12 @@ $("f").onsubmit = async e => {
     try {
       namba = await withNumber(mwakaWaMasomo, (tx, num) => {
         tx.set(s, { ...person, namba: num, createdAt: serverTimestamp() });
-        tx.set(doc(collection(db, "enrollments")), { ...year, studentId: s.id, hali: "ACTIVE", msajiliId: uid, tareheYaUsajili: serverTimestamp() });
+        tx.set(doc(collection(db, "enrollments")), { ...year, studentId: s.id, namba: num, hali: "ACTIVE", msajiliId: uid, msajili: myName, tareheYaUsajili: serverTimestamp() });
       });
     } catch (err) { return fail(err); }
     finally { $("save").disabled = false; }
   }
+  if (!editing) offer(d.simu1, regText(d.jinaLaKwanza + " " + d.jinaLaMwisho, darasa.trim(), day(new Date()), namba));
   say((editing ? "Imebadilishwa: " : "Imehifadhiwa: ") + namba);
   stopEdit();
   show("list");
@@ -327,8 +344,8 @@ $("file").onchange = async () => {
         mwakaWaMasomo: year, umri: Number(r.UMRI) || null, darasa: r.DARASA || "",
         masomo: (r.MASOMO || "").split(/[,;\/]/).map(m => m.trim()).filter(Boolean),
         mpangoWaMalipo: r.MPANGOMALIPO || "", eneoLaMafunzo: r.ENEOLAMAFUNZO || "", kipindi: r.KIPINDI || "",
-        maelezo: r.MAELEZO || "", tareheYaUsajiliAwali: r.TAREHEYAUSAJILI || "",
-        hali: /INACTIVE|AMEACHA|HAFAI|AMEFUTWA/i.test(r.HALI || "") ? "INACTIVE" : "ACTIVE"
+        maelezo: r.MAELEZO || "", msajili: r.MSAJILI || "", tareheYaUsajiliAwali: r.TAREHEYAUSAJILI || "",
+        hali: /INACTIVE|AMEACHA|HAFAI|AMEFUTWA|AMEHITIMU|AMEMALIZA/i.test(r.HALI || "") ? "INACTIVE" : "ACTIVE"
       }
     };
   });
@@ -340,55 +357,71 @@ $("file").onchange = async () => {
 };
 
 $("go").onclick = async () => {
+  if (!navigator.onLine) return say("Kupakia kunahitaji mtandao.");
   $("go").hidden = true;
   const ids = new Map();
   students.forEach(x => { ids.set(nameKey(x), x); if (x.namba) ids.set(x.namba, x); });
   const done = new Set(enrols.map(x => x.studentId + "|" + x.mwakaWaMasomo));
-  let batch = writeBatch(db), n = 0, added = 0, skipped = 0;
-  const commits = [];
-  for (const { person, namba, year } of pending) {
-    let st = ids.get(namba) || ids.get(nameKey(person));
-    if (st && done.has(st.id + "|" + year.mwakaWaMasomo)) { skipped++; continue; }
-    if (!st) {
-      const ref = doc(collection(db, "students"));
-      const data = { ...person, accountId: "AC-" + person.simu1, createdAt: serverTimestamp() };
-      let num = namba;
-      if (num) batch.set(ref, { ...data, namba: num });
-      else {
-        try { num = await withNumber(year.mwakaWaMasomo, (tx, x) => tx.set(ref, { ...data, namba: x })); }
-        catch (err) { return fail(err); }
-        students.push({ id: ref.id, ...data, namba: num });
-      }
-      st = { id: ref.id };
-      ids.set(nameKey(person), st);
-      ids.set(num, st);
-      n++;
-    }
-    batch.set(doc(collection(db, "enrollments")), { ...year, studentId: st.id, msajiliId: uid, tareheYaUsajili: serverTimestamp() });
-    done.add(st.id + "|" + year.mwakaWaMasomo);
-    added++;
-    if (++n >= 400) { commits.push(batch.commit()); batch = writeBatch(db); n = 0; }
-  }
-  if (n) commits.push(batch.commit());
-  say(`Inapakia ${added}…`);
-  $("file").value = "";
+  let added = 0, skipped = 0;
+  // mwaka wa zamani kwanza; ndani ya mwaka mpangilio wa faili unabaki
+  const rows = [...pending].sort((a, b) => a.year.mwakaWaMasomo - b.year.mwakaWaMasomo);
   try {
-    await Promise.all(commits);
+    for (const { person, namba, year } of rows) {
+      const y = year.mwakaWaMasomo;
+      const found = ids.get(namba) || ids.get(nameKey(person));
+      if (found && done.has(found.id + "|" + y)) { skipped++; continue; }
+      const ref = found ? doc(db, "students", found.id) : doc(collection(db, "students"));
+      const newer = y > (Number(found?.namba?.split("-")[1]) || 0);
+      const write = (w, num) => {
+        if (!found) w.set(ref, { ...person, namba: num, accountId: "AC-" + person.simu1, createdAt: serverTimestamp() });
+        else w.update(ref, { ...(newer ? { namba: num } : {}), nambaZaZamani: arrayUnion(newer ? found.namba || num : num), updatedAt: serverTimestamp(), updatedBy: uid });
+        w.set(doc(db, "enrollments", ref.id + "_" + y), { ...year, namba: num, studentId: ref.id, msajiliId: uid, tareheYaUsajili: serverTimestamp() });
+      };
+      let num = namba;
+      if (num) { const batch = writeBatch(db); write(batch, num); await batch.commit(); }
+      else num = await withNumber(y, write);
+      const st = { id: ref.id, namba: !found || newer ? num : found.namba };
+      ids.set(nameKey(person), st);
+      done.add(ref.id + "|" + y);
+      say(`Inapakia ${++added}…`);
+    }
     say(`Imepakia usajili ${added}. Umerukwa (tayari upo): ${skipped}.`);
   } catch (err) { fail(err); }
+  $("file").value = "";
 };
 
+const regText = (jina, darasa, date, namba) => `${HEAD}Mwanafunzi ${jina} amesajiliwa.\nDrs: ${darasa}\nTarehe: ${date}\nN/Usajili: ${namba}\nAsante.`;
+const HEAD = "DOKASE EDUCATION SERVICES\nTUITION\n";
+const day = d => d.toLocaleDateString("en-GB");
+function offer(phone, text) {
+  const n = String(phone || "").replace(/\D/g, "").replace(/^0/, "255");
+  if (n.length < 12) return say("Hakuna namba sahihi ya simu ya mzazi.");
+  const link = (label, href) => {
+    const a = el("a", label, "item");
+    a.href = href;
+    a.style.cssText = "display:block;color:inherit;font-weight:600";
+    return a;
+  };
+  $("send").replaceChildren(el("pre", text, "item"),
+    link("Tuma SMS", `sms:+${n}?body=${encodeURIComponent(text)}`),
+    link("Tuma WhatsApp", `https://wa.me/${n}?text=${encodeURIComponent(text)}`));
+  $("send").firstChild.style.whiteSpace = "pre-wrap";
+  scrollTo(0, 0);
+}
 onAuthStateChanged(auth, async user => {
   if (!user) return location.replace("./");
   uid = user.uid;
   try {
     const me = (await getDoc(doc(db, "users", uid))).data();
+    myName = me.jina || user.email;
+    f.msajili.defaultValue = myName;
     perm = (await getDoc(doc(db, "permissions", me.roleId + "_TUITION"))).data() || {};
     if (!perm.ona) return say("Huna ruhusa ya Tuition.");
     $("app").hidden = false;
     document.querySelector('[data-v="form"]').hidden = !perm.ongeza;
     $("sf").hidden = $("cf").hidden = !perm.ongeza;
     document.querySelector('[data-v="imp"]').hidden = !perm.ongeza;
+    document.querySelector('[data-v="roll"]').hidden = !perm.ongeza;
     say("");
     const listen = (name, use) => onSnapshot(collection(db, name), snap => use(snap.docs.map(x => ({ id: x.id, ...x.data() }))), fail);
     listen("students", r => { students = r; drawList(); });

@@ -30,6 +30,7 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 <header><strong>DOKASES · Malipo</strong> · <a href="tuition.html">Tuition</a> · <a href="matumizi.html">Matumizi</a></header>
 <main>
 <p id="msg" role="status">Inapakia…</p>
+<div id="send"></div>
 <div id="app" hidden>
   <label>Mwaka<input id="yr" type="number"></label>
   <label>Mpango<select id="plan"><option>MWEZI</option><option>MUHULA</option><option>MWAKA</option></select></label>
@@ -106,6 +107,13 @@ function draw() {
   $("hist").replaceChildren(...[...pays].sort((a, b) => b.tarehe.localeCompare(a.tarehe)).slice(0, 50).map(p => {
     const item = el("div", `${p.tarehe} · ${p.jina} · ${p.aina} ${p.kipindi} ${p.mwaka} · ${money(p.kiasi)} · ${p.njia} · ${p.hali}`, "item");
     if (p.hali === "SAWA") {
+      const sms = el("button", "Ujumbe");
+      sms.onclick = () => {
+        const en = enrols.find(x => x.id === p.enrollmentId);
+        const total = pays.filter(x => x.enrollmentId === p.enrollmentId && x.kipindi === p.kipindi && x.aina === "ADA" && x.hali === "SAWA").reduce((t, x) => t + x.kiasi, 0);
+        offer(phoneOf(p.studentId), payText(p.jina, p.aina, p.kiasi, p.kipindi, p.mwaka, p.tarehe, (en?.ada || 0) - total));
+      };
+      item.append(sms);
       const b = el("button", "Futa (kosa)");
       b.onclick = () => {
         const sababu = prompt("Sababu ya kufuta?");
@@ -127,6 +135,7 @@ $("f").onsubmit = ev => {
   const ada = Number($("ada").value), kiasi = Number($("amt").value), aina = $("type").value;
   if (aina === "ADA" && !ada) return say("Andika ada ya kipindi.");
   if (ada && ada !== e.ada) updateDoc(doc(db, "enrollments", e.id), { ada }).catch(fail);
+  const before = paid(e);
   setDoc(doc(collection(db, "payments")), {
     enrollmentId: e.id, studentId: e.studentId, jina: name(e), aina, kiasi,
     kipindi: $("period").value, mwaka: Number($("yr").value), tarehe: $("date").value,
@@ -135,8 +144,33 @@ $("f").onsubmit = ev => {
   }).catch(fail);
   $("amt").value = $("note").value = "";
   say("Malipo yamehifadhiwa.");
+  offer(phoneOf(e.studentId), payText(name(e), aina, kiasi, $("period").value, $("yr").value, $("date").value, ada - before - kiasi));
 };
 
+function payText(jina, aina, kiasi, kipindi, mwaka, tarehe, deni) {
+  const lines = [`Tumepokea ${money(kiasi)} ya ${jina}.`, `${aina}: ${kipindi} ${mwaka}`];
+  if (aina === "ADA") lines.push(deni > 0 ? "Deni: " + money(deni) : "Ada imekamilika.");
+  lines.push("Tarehe: " + tarehe.split("-").reverse().join("/"), "Asante.");
+  return HEAD + lines.join("\n");
+}
+const phoneOf = id => students.find(x => x.id === id)?.simu1;
+const HEAD = "DOKASE EDUCATION SERVICES\nTUITION\n";
+const day = d => d.toLocaleDateString("en-GB");
+function offer(phone, text) {
+  const n = String(phone || "").replace(/\D/g, "").replace(/^0/, "255");
+  if (n.length < 12) return say("Hakuna namba sahihi ya simu ya mzazi.");
+  const link = (label, href) => {
+    const a = el("a", label, "item");
+    a.href = href;
+    a.style.cssText = "display:block;color:inherit;font-weight:600";
+    return a;
+  };
+  $("send").replaceChildren(el("pre", text, "item"),
+    link("Tuma SMS", `sms:+${n}?body=${encodeURIComponent(text)}`),
+    link("Tuma WhatsApp", `https://wa.me/${n}?text=${encodeURIComponent(text)}`));
+  $("send").firstChild.style.whiteSpace = "pre-wrap";
+  scrollTo(0, 0);
+}
 onAuthStateChanged(auth, async user => {
   if (!user) return location.replace("./");
   uid = user.uid;
