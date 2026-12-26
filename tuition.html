@@ -54,7 +54,9 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
   <label>Eneo la mafunzo<select name="eneoLaMafunzo"><option>KITUONI</option><option>NYUMBANI</option></select></label>
   <label>Kipindi<select name="kipindi"><option>KIPINDI CHA MASOMO</option><option>KIPINDI CHA LIKIZO</option><option>VIPINDI VYOTE</option></select></label>
   <label>Maelezo<textarea name="maelezo"></textarea></label>
-  <button>Hifadhi</button>
+  <label id="haliBox" hidden>Hali<select name="hali"><option>ACTIVE</option><option>INACTIVE</option></select></label>
+  <button id="save">Hifadhi</button>
+  <button type="button" id="cancel">Ghairi</button>
 </form></section>
 
 <section id="subs" hidden>
@@ -88,10 +90,38 @@ let uid, perm = {}, students = [], enrols = [], subjects = [];
 const f = $("f").elements;
 f.mwakaWaMasomo.value = new Date().getFullYear();
 
+let editing = null;
+function stopEdit() {
+  editing = null;
+  $("f").reset();
+  f.mwakaWaMasomo.value = new Date().getFullYear();
+  $("haliBox").hidden = true;
+  $("save").textContent = "Hifadhi";
+}
+function edit(r) {
+  stopEdit();
+  editing = r;
+  if (![...f.darasa.options].some(o => o.value === r.darasa)) f.darasa.add(new Option(r.darasa));
+  for (const input of f) if (input.name && r[input.name] !== undefined) input.value = r[input.name];
+  const boxes = [...document.querySelectorAll("#picks input")];
+  boxes.forEach(b => b.checked = (r.masomo || []).includes(b.value));
+  (r.masomo || []).filter(m => !boxes.some(b => b.value === m)).forEach(m => {
+    const label = el("label", "", "check");
+    label.append(Object.assign(el("input"), { type: "checkbox", value: m, checked: true }), m);
+    $("picks").append(label);
+  });
+  $("haliBox").hidden = false;
+  $("save").textContent = "Hifadhi mabadiliko";
+  say("Unahariri: " + r.namba);
+  show("form");
+  scrollTo(0, 0);
+}
+$("cancel").onclick = () => { stopEdit(); say(""); show("list"); };
+
 function show(v) {
   for (const id of ["list", "form", "subs"]) $(id).hidden = id !== v;
 }
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.v));
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { if (b.dataset.v === "form" && editing) { stopEdit(); say(""); } show(b.dataset.v); });
 
 function options(select, first, values) {
   const old = select.value;
@@ -108,8 +138,15 @@ function drawList() {
     (!$("fc").value || r.darasa === $("fc").value) &&
     (!$("fs").value || r.hali === $("fs").value) &&
     [r.jinaLaKwanza, r.jinaLaKati, r.jinaLaMwisho, r.namba, r.simu1].join(" ").toLowerCase().includes(q));
-  $("rows").replaceChildren(el("p", found.length + " wanafunzi"), ...found.map(r =>
-    el("div", `${r.namba || ""} · ${r.jinaLaKwanza || ""} ${r.jinaLaKati || ""} ${r.jinaLaMwisho || ""} · ${r.darasa} · ${(r.masomo || []).join(", ")} · ${r.simu1 || ""}`, "item")));
+  $("rows").replaceChildren(el("p", found.length + " wanafunzi"), ...found.map(r => {
+    const item = el("div", `${r.namba || ""} · ${r.jinaLaKwanza || ""} ${r.jinaLaKati || ""} ${r.jinaLaMwisho || ""} · ${r.darasa} · ${(r.masomo || []).join(", ")} · ${r.simu1 || ""} · ${r.hali}`, "item");
+    if (perm.hariri) {
+      const btn = el("button", "Hariri");
+      btn.onclick = () => edit(r);
+      item.append(btn);
+    }
+    return item;
+  }));
 }
 ["q", "fy", "fc", "fs"].forEach(id => $(id).oninput = drawList);
 
@@ -168,20 +205,26 @@ $("f").onsubmit = e => {
   const d = Object.fromEntries(new FormData($("f")));
   const masomo = [...document.querySelectorAll("#picks input:checked")].map(i => i.value);
   if (!masomo.length) return say("Chagua angalau somo moja (au sajili masomo kwanza).");
-  const s = doc(collection(db, "students"));
-  const { umri, darasa, mwakaWaMasomo, mpangoWaMalipo, eneoLaMafunzo, kipindi, maelezo, ...mtu } = d;
-  const namba = "TU-" + mwakaWaMasomo + "-" + s.id.slice(0, 5).toUpperCase();
+  const s = editing ? doc(db, "students", editing.studentId) : doc(collection(db, "students"));
+  const { hali, umri, darasa, mwakaWaMasomo, mpangoWaMalipo, eneoLaMafunzo, kipindi, maelezo, ...mtu } = d;
+  const namba = editing ? editing.namba : "TU-" + mwakaWaMasomo + "-" + s.id.slice(0, 5).toUpperCase();
   const batch = writeBatch(db);
-  batch.set(s, { ...mtu, namba, accountId: "AC-" + d.simu1, createdAt: serverTimestamp() });
-  batch.set(doc(collection(db, "enrollments")), {
-    studentId: s.id, umri: Number(umri), darasa: darasa.trim(), masomo,
-    mwakaWaMasomo: Number(mwakaWaMasomo), mpangoWaMalipo, eneoLaMafunzo, kipindi, maelezo,
-    hali: "ACTIVE", msajiliId: uid, tareheYaUsajili: serverTimestamp()
-  });
+  const person = { ...mtu, accountId: "AC-" + d.simu1 };
+  const year = {
+    umri: Number(umri), darasa: darasa.trim(), masomo,
+    mwakaWaMasomo: Number(mwakaWaMasomo), mpangoWaMalipo, eneoLaMafunzo, kipindi, maelezo
+  };
+  if (editing) {
+    const stamp = { updatedAt: serverTimestamp(), updatedBy: uid };
+    batch.update(s, { ...person, ...stamp });
+    batch.update(doc(db, "enrollments", editing.id), { ...year, hali, ...stamp });
+  } else {
+    batch.set(s, { ...person, namba, createdAt: serverTimestamp() });
+    batch.set(doc(collection(db, "enrollments")), { ...year, studentId: s.id, hali: "ACTIVE", msajiliId: uid, tareheYaUsajili: serverTimestamp() });
+  }
   batch.commit().catch(fail);
-  $("f").reset();
-  f.mwakaWaMasomo.value = new Date().getFullYear();
-  say("Imehifadhiwa: " + namba);
+  say((editing ? "Imebadilishwa: " : "Imehifadhiwa: ") + namba);
+  stopEdit();
   show("list");
 };
 
