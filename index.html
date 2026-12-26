@@ -105,7 +105,16 @@ onAuthStateChanged(auth, async user => {
     groups.forEach(g => {
       $("menu").append(el("h2", g.jina));
       const kids = list.filter(m => m.parentId === g.id);
-      kids.forEach(k => $("menu").append(el("div", k.jina, "item")));
+      kids.forEach(k => {
+        const item = el("div", k.jina, "item");
+        if (k.id === "TUITION") {
+          const a = el("a", k.jina + " ›");
+          a.href = "tuition.html";
+          a.style.cssText = "display:block;color:inherit";
+          item.replaceChildren(a);
+        }
+        $("menu").append(item);
+      });
       if (!kids.length) $("menu").append(el("div", "Bado hakuna huduma ndani yake.", "item"));
     });
     // moduli ambazo mama yake hana ruhusa
