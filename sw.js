@@ -1,6 +1,6 @@
-const CACHE = "dokases-v1";
+const CACHE = "dokases-v4";
 const SDK = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
-const FILES = ["./", "index.html", "tuition.html", "malipo.html", "matumizi.html", "manifest.json", "icon-192.png",
+const FILES = ["./", "index.html", "tuition.html", "malipo.html", "matumizi.html", "mahudhurio.html", "watumishi.html", "ratiba.html", "manifest.json", "icon-192.png",
   SDK + "app.js", SDK + "auth.js", SDK + "firestore.js"];
 
 self.addEventListener("install", e => {
