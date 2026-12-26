@@ -27,7 +27,7 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 <main>
 <p id="msg" role="status">Inapakia…</p>
 <div id="app" hidden>
-<nav><button data-v="list">Wanafunzi</button><button data-v="form">+ Sajili</button><button data-v="subs">Masomo na Madarasa</button></nav>
+<nav><button data-v="list">Wanafunzi</button><button data-v="form">+ Sajili</button><button data-v="imp">Pakia</button><button data-v="subs">Masomo na Madarasa</button></nav>
 
 <section id="list">
   <input id="q" type="search" placeholder="Tafuta jina, namba, simu">
@@ -58,6 +58,12 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
   <button id="save">Hifadhi</button>
   <button type="button" id="cancel">Ghairi</button>
 </form></section>
+
+<section id="imp" hidden>
+  <label>Chagua faili la CSV<input id="file" type="file" accept=".csv,text/csv"></label>
+  <p id="preview"></p>
+  <button id="go" hidden>Pakia wanafunzi</button>
+</section>
 
 <section id="subs" hidden>
   <form id="sf"><label>Somo jipya<input id="sn" required></label><button>Ongeza</button></form>
@@ -119,7 +125,7 @@ function edit(r) {
 $("cancel").onclick = () => { stopEdit(); say(""); show("list"); };
 
 function show(v) {
-  for (const id of ["list", "form", "subs"]) $(id).hidden = id !== v;
+  for (const id of ["list", "form", "imp", "subs"]) $(id).hidden = id !== v;
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => { if (b.dataset.v === "form" && editing) { stopEdit(); say(""); } show(b.dataset.v); });
 
@@ -228,6 +234,96 @@ $("f").onsubmit = e => {
   show("list");
 };
 
+function parseCsv(text) {
+  text = text.replace(/^\uFEFF/, "");
+  const head = text.split("\n")[0];
+  const sep = [",", ";", "\t"].sort((a, b) => head.split(b).length - head.split(a).length)[0];
+  const rows = [[]];
+  let cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"' && !cell) quoted = true;
+    else if (c === sep) { rows.at(-1).push(cell.trim()); cell = ""; }
+    else if (c === "\n") { rows.at(-1).push(cell.trim()); rows.push([]); cell = ""; }
+    else cell += c;
+  }
+  rows.at(-1).push(cell.trim());
+  const keys = rows.shift().map(k => k.toUpperCase().replace(/[^A-Z0-9]/g, ""));
+  return rows.filter(r => r.some(Boolean)).map(r => Object.fromEntries(keys.map((k, i) => [k, r[i] || ""])));
+}
+const phone = v => {
+  const n = v.replace(/\D/g, "").replace(/^255/, "0");
+  return n.length === 9 ? "0" + n : n;
+};
+const nameKey = x => [x.jinaLaKwanza, x.jinaLaKati, x.jinaLaMwisho, x.simu1].join("|").toLowerCase();
+
+let pending = [];
+$("file").onchange = async () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  const rows = parseCsv(await file.text());
+  pending = rows.map(r => {
+    const year = Number(r.MWAKAWAMASOMO || ((r.TAREHEYAUSAJILI || "").match(/\d{4}/) || [])[0]);
+    return {
+      person: {
+        jinaLaKwanza: r.JINALAKWANZA || "", jinaLaKati: r.JINALAKATI || "", jinaLaMwisho: r.JINALAMWISHO || "",
+        jinsi: (r.JINSI || "").toUpperCase(), anapoishi: r.ANAPOISHI || "", shuleAtokayo: r.SHULEATOKAYO || "",
+        jinaLaMzazi: r.JINALAMZAZI || "", simu1: phone(r.SIMU1 || ""), simu2: phone(r.SIMU2 || "")
+      },
+      namba: r.NAUSAJILI || "",
+      year: {
+        mwakaWaMasomo: year, umri: Number(r.UMRI) || null, darasa: r.DARASA || "",
+        masomo: (r.MASOMO || "").split(/[,;\/]/).map(m => m.trim()).filter(Boolean),
+        mpangoWaMalipo: r.MPANGOMALIPO || "", eneoLaMafunzo: r.ENEOLAMAFUNZO || "", kipindi: r.KIPINDI || "",
+        maelezo: r.MAELEZO || "", tareheYaUsajiliAwali: r.TAREHEYAUSAJILI || "",
+        hali: /INACTIVE|AMEACHA|HAFAI|AMEFUTWA/i.test(r.HALI || "") ? "INACTIVE" : "ACTIVE"
+      }
+    };
+  });
+  const total = pending.length;
+  pending = pending.filter(x => x.person.jinaLaKwanza && x.person.jinaLaMwisho && x.year.mwakaWaMasomo && x.year.darasa);
+  $("preview").textContent = `Mistari ${total}: tayari ${pending.length}, yenye upungufu ${total - pending.length}.` +
+    (pending[0] ? ` Wa kwanza: ${pending[0].person.jinaLaKwanza} ${pending[0].person.jinaLaMwisho}, ${pending[0].year.darasa}, ${pending[0].year.mwakaWaMasomo}.` : "");
+  $("go").hidden = !pending.length;
+};
+
+$("go").onclick = async () => {
+  $("go").hidden = true;
+  const ids = new Map();
+  students.forEach(x => { ids.set(nameKey(x), x); if (x.namba) ids.set(x.namba, x); });
+  const done = new Set(enrols.map(x => x.studentId + "|" + x.mwakaWaMasomo));
+  let batch = writeBatch(db), n = 0, added = 0, skipped = 0;
+  const commits = [];
+  for (const { person, namba, year } of pending) {
+    let st = ids.get(namba) || ids.get(nameKey(person));
+    if (st && done.has(st.id + "|" + year.mwakaWaMasomo)) { skipped++; continue; }
+    if (!st) {
+      const ref = doc(collection(db, "students"));
+      const num = namba || "TU-" + year.mwakaWaMasomo + "-" + ref.id.slice(0, 5).toUpperCase();
+      batch.set(ref, { ...person, namba: num, accountId: "AC-" + person.simu1, createdAt: serverTimestamp() });
+      st = { id: ref.id };
+      ids.set(nameKey(person), st);
+      ids.set(num, st);
+      n++;
+    }
+    batch.set(doc(collection(db, "enrollments")), { ...year, studentId: st.id, msajiliId: uid, tareheYaUsajili: serverTimestamp() });
+    done.add(st.id + "|" + year.mwakaWaMasomo);
+    added++;
+    if (++n >= 400) { commits.push(batch.commit()); batch = writeBatch(db); n = 0; }
+  }
+  if (n) commits.push(batch.commit());
+  say(`Inapakia ${added}…`);
+  $("file").value = "";
+  try {
+    await Promise.all(commits);
+    say(`Imepakia usajili ${added}. Umerukwa (tayari upo): ${skipped}.`);
+  } catch (err) { fail(err); }
+};
+
 onAuthStateChanged(auth, async user => {
   if (!user) return location.replace("./");
   uid = user.uid;
@@ -238,6 +334,7 @@ onAuthStateChanged(auth, async user => {
     $("app").hidden = false;
     document.querySelector('[data-v="form"]').hidden = !perm.ongeza;
     $("sf").hidden = $("cf").hidden = !perm.ongeza;
+    document.querySelector('[data-v="imp"]').hidden = !perm.ongeza;
     say("");
     const listen = (name, use) => onSnapshot(collection(db, name), snap => use(snap.docs.map(x => ({ id: x.id, ...x.data() }))), fail);
     listen("students", r => { students = r; drawList(); });
