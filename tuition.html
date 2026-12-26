@@ -82,7 +82,7 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
 const { initializeApp } = await import(base + "app.js");
 const { getAuth, onAuthStateChanged } = await import(base + "auth.js");
-const { initializeFirestore, persistentLocalCache, doc, getDoc, collection, onSnapshot, writeBatch, runTransaction, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
+const { initializeFirestore, persistentLocalCache, doc, getDoc, collection, onSnapshot, writeBatch, query, where, getDocsFromServer, runTransaction, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
 
 const app = initializeApp({
   apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
@@ -128,6 +128,21 @@ function edit(r) {
 }
 $("cancel").onclick = () => { stopEdit(); say(""); show("list"); };
 
+async function remove(r) {
+  if (!navigator.onLine) return say("Kufuta kunahitaji mtandao.");
+  try {
+    const paid = await getDocsFromServer(query(collection(db, "payments"), where("studentId", "==", r.studentId)));
+    if (!paid.empty) return say("Ana kumbukumbu za malipo, hafutiki. Mbadilishe Hali iwe INACTIVE.");
+    if (!confirm("Futa usajili wa " + (r.jinaLaKwanza || "") + " " + (r.jinaLaMwisho || "") + " (" + r.mwakaWaMasomo + ")? Hautarudi.")) return;
+    const batch = writeBatch(db);
+    batch.delete(doc(db, "enrollments", r.id));
+    if (!enrols.some(e => e.studentId === r.studentId && e.id !== r.id)) batch.delete(doc(db, "students", r.studentId));
+    if (editing?.id === r.id) stopEdit();
+    await batch.commit();
+    say("Amefutwa.");
+  } catch (err) { fail(err); }
+}
+
 function show(v) {
   for (const id of ["list", "form", "imp", "subs"]) $(id).hidden = id !== v;
 }
@@ -154,6 +169,12 @@ function drawList() {
       const btn = el("button", "Hariri");
       btn.onclick = () => edit(r);
       item.append(btn);
+    }
+    if (perm.futa && perm.roleId === "OWNER") {
+      const del = el("button", "Futa");
+      del.style.background = "#a33";
+      del.onclick = () => remove(r);
+      item.append(del);
     }
     return item;
   }));
