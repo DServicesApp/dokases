@@ -20,6 +20,7 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 .check input{width:auto}
 .item{background:var(--card);border-left:5px solid #f2b134;border-radius:7px;padding:12px;margin-top:8px}
 [hidden]{display:none}
+header nav button{flex:0 0 auto;white-space:nowrap;margin:0;padding:8px 12px}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -68,7 +69,7 @@ const el = (tag, text = "", cls = "") => Object.assign(document.createElement(ta
 const fail = e => say("Imeshindikana: " + (e.code || e.message));
 const money = n => "TSh " + Number(n || 0).toLocaleString("en-US");
 const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); };
-const AINA = ["Uratibu", "Usimamizi", "Ubunifu"];
+const AINA = ["Uratibu", "Usimamizi", "Ubunifu", "Stationary"];
 let uid, myName = "", tab = "home", editing = null;
 const data = { maombi: [], watoa: [], fedha: [] };
 const COL = { maombi: "usaidiziMaombi", watoa: "usaidiziWatoa", fedha: "usaidiziFedha" };
@@ -79,7 +80,7 @@ const SCHEMA = {
   maombi: [["tarehe","Tarehe","date",1],["mteja","Jina la mteja","text",1],["simu","Simu","tel",1],["mtejaNi","Mteja ni",["Mtu Binafsi","Kikundi","Taasisi"],1],["eneo","Eneo","text"],
     ["aina","Aina ya huduma",AINA,1],["maelezo","Maelezo","area"],["idadi","Idadi (hiari)","number"],["thamani","Thamani TSh (hiari)","number"],["gharama","Gharama za huduma TSh","number"],
     ["mwisho","Tarehe ya kukamilisha","date"],["mtoa","Mtoa huduma",providers],["ridhaa","Ridhaa ya kutoa namba ya simu",["HAPANA","NDIYO"],1],
-    ["hali","Hali",["ODA MPYA","INASUBIRI","IMEUNGANISHWA","INAENDELEA","IMEKAMILIKA","IMEPOKELEWA","IMESITISHWA"],1]],
+    ["hali","Hali",["ODA MPYA","INASUBIRI","INAENDELEA","IMEKAMILIKA","IMEPOKELEWA","IMESITISHWA"],1]],
   watoa: [["jina","Jina","text",1],["simu","Simu","tel",1],["aina","Aina",AINA,1],["huduma","Huduma anayotoa","text",1],["eneo","Eneo","text"],["hali","Hali",["ACTIVE","INACTIVE"],1]],
   fedha: [["tarehe","Tarehe","date",1],["oda","Namba ya oda (hiari)",orders],["aina","Aina",["MAPATO","MATUMIZI"],1],["maelezo","Maelezo","area",1],["kiasi","Kiasi TSh","number",1],
     ["hali","Hali",["INASUBIRI","MALIPO SEHEMU","MALIPO YAMEKAMILIKA","THIBITISHA","IMEIDHINISHWA","IMELIPWA"],1]]
