@@ -55,7 +55,7 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
 const { initializeApp } = await import(base + "app.js");
 const { getAuth, onAuthStateChanged } = await import(base + "auth.js");
-const { initializeFirestore, persistentLocalCache, doc, getDoc, collection, onSnapshot, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
+const { initializeFirestore, deleteDoc, arrayUnion, persistentLocalCache, doc, getDoc, collection, onSnapshot, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
 const app = initializeApp({
   apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
   authDomain: "dokases-f8d9c.firebaseapp.com",
@@ -107,21 +107,28 @@ function draw() {
   if (!list.length) $("debts").append(el("p", "Hakuna mwanafunzi mwenye mpango huu kwa mwaka huu."));
   $("hist").replaceChildren(...[...pays].sort((a, b) => b.tarehe.localeCompare(a.tarehe)).slice(0, 50).map(p => {
     const item = el("div", `${p.tarehe} · ${p.jina} · ${p.aina} ${p.kipindi} ${p.mwaka} · ${money(p.kiasi)} · ${p.njia} · ${p.hali}`, "item");
-    if (p.hali === "SAWA") {
-      const sms = el("button", "Ujumbe");
-      sms.onclick = () => {
-        const en = enrols.find(x => x.id === p.enrollmentId);
-        const total = pays.filter(x => x.enrollmentId === p.enrollmentId && x.kipindi === p.kipindi && x.aina === "ADA" && x.hali === "SAWA").reduce((t, x) => t + x.kiasi, 0);
-        offer(phoneOf(p.studentId), payText(p.jina, p.aina, p.kiasi, p.kipindi, p.mwaka, p.tarehe, (en?.ada || 0) - total));
-      };
-      item.append(sms);
-      const b = el("button", "Futa (kosa)");
-      b.onclick = () => {
-        const sababu = prompt("Sababu ya kufuta?");
-        if (sababu?.trim()) updateDoc(doc(db, "payments", p.id), { hali: "IMEFUTWA", sababu: sababu.trim(), updatedBy: uid, updatedAt: serverTimestamp() }).catch(fail);
-      };
-      item.append(b);
-    }
+    const acts = [];
+    const stamp = () => ({ updatedBy: uid, updatedAt: serverTimestamp() });
+    if (p.hali === "SAWA") acts.push(["Futa kosa", "kosa", () => {
+      const sababu = prompt("Sababu ya kufuta?")?.trim();
+      if (sababu) updateDoc(doc(db, "payments", p.id), { hali: "IMEFUTWA", sababu, ...stamp() }).catch(fail);
+    }], ["Hariri", "hariri", () => {
+      const kiasi = Number(prompt("Kiasi sahihi (TSh)", p.kiasi));
+      if (!(kiasi > 0)) return;
+      const maelezo = prompt("Maelezo", p.maelezo || "");
+      if (maelezo === null) return;
+      updateDoc(doc(db, "payments", p.id), { kiasi, maelezo: maelezo.trim(), historia: arrayUnion({ kiasi: p.kiasi, maelezo: p.maelezo || "", by: uid, at: new Date().toISOString() }), ...stamp() }).catch(fail);
+    }]);
+    acts.push(["Futa", "futa", () => {
+      if (p.hali !== "IMEFUTWA") return say("Bonyeza Futa kosa kwanza, ndipo ufute kabisa.");
+      if (confirm("Futa kabisa? Hairudi.")) deleteDoc(doc(db, "payments", p.id)).catch(fail);
+    }]);
+    item.append(actionRow(acts));
+    if (p.hali === "SAWA") item.append(actionRow([["Ujumbe", "ujumbe", () => {
+      const en = enrols.find(x => x.id === p.enrollmentId);
+      const total = pays.filter(x => x.enrollmentId === p.enrollmentId && x.kipindi === p.kipindi && x.aina === "ADA" && x.hali === "SAWA").reduce((t, x) => t + x.kiasi, 0);
+      offer(phoneOf(p.studentId), payText(p.jina, p.aina, p.kiasi, p.kipindi, p.mwaka, p.tarehe, (en?.ada || 0) - total));
+    }]]));
     return item;
   }));
 }

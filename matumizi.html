@@ -51,7 +51,7 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
 const { initializeApp } = await import(base + "app.js");
 const { getAuth, onAuthStateChanged } = await import(base + "auth.js");
-const { initializeFirestore, persistentLocalCache, doc, getDoc, collection, onSnapshot, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
+const { initializeFirestore, deleteDoc, arrayUnion, persistentLocalCache, doc, getDoc, collection, onSnapshot, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
 const app = initializeApp({
   apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
   authDomain: "dokases-f8d9c.firebaseapp.com",
@@ -77,14 +77,23 @@ function draw() {
   $("sum").textContent = `Mapato ${money(total(pays))} · Matumizi ${money(total(costs))} · Salio ${money(total(pays) - total(costs))}`;
   $("hist").replaceChildren(...costs.filter(inMonth).sort((a, b) => b.tarehe.localeCompare(a.tarehe)).map(c => {
     const item = el("div", `${c.tarehe} · ${c.aina} · ${c.mlipwaji} · ${money(c.kiasi)} · ${c.hali}`, "item");
-    if (c.hali === "SAWA") {
-      const b = el("button", "Futa (kosa)");
-      b.onclick = () => {
-        const sababu = prompt("Sababu ya kufuta?");
-        if (sababu?.trim()) updateDoc(doc(db, "expenses", c.id), { hali: "IMEFUTWA", sababu: sababu.trim(), updatedBy: uid, updatedAt: serverTimestamp() }).catch(fail);
-      };
-      item.append(b);
-    }
+    const acts = [];
+    const stamp = () => ({ updatedBy: uid, updatedAt: serverTimestamp() });
+    if (c.hali === "SAWA") acts.push(["Futa kosa", "kosa", () => {
+      const sababu = prompt("Sababu ya kufuta?")?.trim();
+      if (sababu) updateDoc(doc(db, "expenses", c.id), { hali: "IMEFUTWA", sababu, ...stamp() }).catch(fail);
+    }], ["Hariri", "hariri", () => {
+      const kiasi = Number(prompt("Kiasi sahihi (TSh)", c.kiasi));
+      if (!(kiasi > 0)) return;
+      const maelezo = prompt("Maelezo", c.maelezo || "");
+      if (maelezo === null) return;
+      updateDoc(doc(db, "expenses", c.id), { kiasi, maelezo: maelezo.trim(), historia: arrayUnion({ kiasi: c.kiasi, maelezo: c.maelezo || "", by: uid, at: new Date().toISOString() }), ...stamp() }).catch(fail);
+    }]);
+    acts.push(["Futa", "futa", () => {
+      if (c.hali !== "IMEFUTWA") return say("Bonyeza Futa kosa kwanza, ndipo ufute kabisa.");
+      if (confirm("Futa kabisa? Hairudi.")) deleteDoc(doc(db, "expenses", c.id)).catch(fail);
+    }]);
+    item.append(actionRow(acts));
     return item;
   }));
 }

@@ -1,3 +1,18 @@
+// mstari mmoja wa vitufe, katikati, rangi kwa maana
+window.actionRow = function (buttons) {
+  const colors = { hariri: "#1f6fb2", futa: "#b3261e", kosa: "#b26a00", zima: "#b26a00", washa: "#1e7d3a", ujumbe: "#0f6b5c" };
+  const row = document.createElement("div");
+  row.style.cssText = "display:flex;justify-content:center;gap:8px;margin-top:8px";
+  for (const [label, kind, run] of buttons) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.style.cssText = "width:auto;flex:0 1 auto;margin:0;padding:8px 14px;background:" + colors[kind];
+    b.onclick = run;
+    row.append(b);
+  }
+  return row;
+};
 (function () {
   const owner = localStorage.getItem("role") === "OWNER";
   const items = [["nyumbani.html", "Nyumbani"], ["tuition.html", "Wanafunzi"], ["mahudhurio.html", "Mahudhurio"],

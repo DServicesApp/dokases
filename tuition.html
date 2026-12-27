@@ -93,7 +93,7 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
 const { initializeApp } = await import(base + "app.js");
 const { getAuth, onAuthStateChanged } = await import(base + "auth.js");
-const { initializeFirestore, persistentLocalCache, doc, getDoc, collection, onSnapshot, writeBatch, arrayUnion, query, where, getDocsFromServer, runTransaction, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
+const { initializeFirestore, deleteDoc, persistentLocalCache, doc, getDoc, collection, onSnapshot, writeBatch, arrayUnion, query, where, getDocsFromServer, runTransaction, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
 
 const app = initializeApp({
   apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
@@ -177,25 +177,48 @@ function drawList() {
     [r.jinaLaKwanza, r.jinaLaKati, r.jinaLaMwisho, r.namba, ...(r.nambaZaZamani || []), r.simu1].join(" ").toLowerCase().includes(q));
   $("rows").replaceChildren(el("p", found.length + " wanafunzi"), ...found.map(r => {
     const item = el("div", `${r.namba || ""} · ${r.jinaLaKwanza || ""} ${r.jinaLaKati || ""} ${r.jinaLaMwisho || ""} · ${r.darasa} · ${(r.masomo || []).join(", ")} · ${r.simu1 || ""} · ${r.hali}${r.msajili ? " · Msajili: " + r.msajili : ""}`, "item");
-    const sms = el("button", "Ujumbe wa usajili");
-    sms.onclick = () => offer(r.simu1, regText(`${r.jinaLaKwanza || ""} ${r.jinaLaMwisho || ""}`, r.darasa, day(r.tareheYaUsajili?.toDate?.() || new Date()), r.namba || ""));
-    item.append(sms);
-    if (perm.hariri) {
-      const btn = el("button", "Hariri");
-      btn.onclick = () => edit(r);
-      item.append(btn);
-    }
-    if (perm.futa && perm.roleId === "OWNER") {
-      const del = el("button", "Futa");
-      del.style.background = "#a33";
-      del.onclick = () => remove(r);
-      item.append(del);
-    }
+    const acts = [];
+    if (perm.hariri && r.hali === "ACTIVE") acts.push(["Futa kosa", "kosa", () => confirm("Mweke INACTIVE? Unaweza kumrudisha kwa Hariri.") && updateDoc(doc(db, "enrollments", r.id), { hali: "INACTIVE", updatedBy: uid, updatedAt: serverTimestamp() }).catch(fail)]);
+    if (perm.hariri) acts.push(["Hariri", "hariri", () => edit(r)]);
+    if (perm.futa && perm.roleId === "OWNER") acts.push(["Futa", "futa", () => remove(r)]);
+    item.append(actionRow(acts), actionRow([["Ujumbe wa usajili", "ujumbe", () => offer(r.simu1, regText(`${r.jinaLaKwanza || ""} ${r.jinaLaMwisho || ""}`, r.darasa, day(r.tareheYaUsajili?.toDate?.() || new Date()), r.namba || ""))]]));
     return item;
   }));
 }
 ["q", "fy", "fc", "fs"].forEach(id => $(id).oninput = drawList);
 
+const uses = (field, name) => enrols.filter(e => field === "masomo" ? (e.masomo || []).includes(name) : e.darasa === name);
+async function rename(col, field, x, all) {
+  const jina = prompt("Jina jipya", x.jina)?.trim();
+  if (!jina || jina === x.jina) return;
+  if (all.some(o => o.id !== x.id && o.jina.toLowerCase() === jina.toLowerCase())) return say("Jina hilo lipo tayari.");
+  const list = uses(field, x.jina);
+  try {
+    for (let i = 0; i < list.length || i === 0; i += 400) {
+      const batch = writeBatch(db);
+      if (i === 0) batch.update(doc(db, col, x.id), { jina });
+      list.slice(i, i + 400).forEach(e => batch.update(doc(db, "enrollments", e.id),
+        field === "masomo" ? { masomo: e.masomo.map(m => m === x.jina ? jina : m) } : { darasa: jina }));
+      await batch.commit();
+    }
+    say("Imebadilishwa.");
+  } catch (err) { fail(err); }
+}
+function listRow(col, field, x, all) {
+  const on = x.status === "active";
+  const item = el("div", x.jina + (on ? "" : " (limezimwa)"), "item");
+  item.style.textAlign = "center";
+  const acts = [];
+  if (perm.hariri) acts.push(
+    [on ? "Zima" : "Washa", on ? "zima" : "washa", () => updateDoc(doc(db, col, x.id), { status: on ? "inactive" : "active" }).catch(fail)],
+    ["Hariri", "hariri", () => rename(col, field, x, all)]);
+  if (perm.futa && perm.roleId === "OWNER") acts.push(["Futa", "futa", () => {
+    if (uses(field, x.jina).length) return say("Linatumiwa na wanafunzi, halifutiki. Lizime.");
+    if (confirm("Futa " + x.jina + "?")) deleteDoc(doc(db, col, x.id)).catch(fail);
+  }]);
+  item.append(actionRow(acts));
+  return item;
+}
 function drawSubjects() {
   subjects.sort((a, b) => a.jina.localeCompare(b.jina));
   const ticked = new Set([...document.querySelectorAll("#picks input:checked")].map(i => i.value));
@@ -205,13 +228,7 @@ function drawSubjects() {
     label.append(box, s.jina);
     return label;
   }));
-  $("subrows").replaceChildren(...subjects.map(s => {
-    const on = s.status === "active";
-    const b = el("button", s.jina + (on ? " · Zima" : " (limezimwa) · Washa"));
-    b.hidden = !perm.hariri;
-    b.onclick = () => updateDoc(doc(db, "subjects", s.id), { status: on ? "inactive" : "active" }).catch(fail);
-    return b;
-  }));
+  $("subrows").replaceChildren(...subjects.map(x => listRow("subjects", "masomo", x, subjects)));
 }
 
 let classNames = [];
@@ -219,13 +236,7 @@ function drawClasses(rows) {
   rows.sort((a, b) => a.jina.localeCompare(b.jina, "sw", { numeric: true }));
   classNames = rows.filter(c => c.status === "active").map(c => c.jina);
   options($("darasa"), "Chagua darasa", classNames);
-  $("classrows").replaceChildren(...rows.map(c => {
-    const on = c.status === "active";
-    const b = el("button", c.jina + (on ? " · Zima" : " (limezimwa) · Washa"));
-    b.hidden = !perm.hariri;
-    b.onclick = () => updateDoc(doc(db, "classes", c.id), { status: on ? "inactive" : "active" }).catch(fail);
-    return b;
-  }));
+  $("classrows").replaceChildren(...rows.map(x => listRow("classes", "darasa", x, rows)));
 }
 
 $("cf").onsubmit = e => {

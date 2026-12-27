@@ -1,4 +1,4 @@
-const CACHE = "dokases-v5";
+const CACHE = "dokases-v6";
 const SDK = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
 const FILES = ["./", "index.html", "tuition.html", "malipo.html", "matumizi.html", "mahudhurio.html", "watumishi.html", "ratiba.html", "nyumbani.html", "nav.js", "manifest.json", "icon-192.png",
   SDK + "app.js", SDK + "auth.js", SDK + "firestore.js"];

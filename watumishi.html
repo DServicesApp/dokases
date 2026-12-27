@@ -67,7 +67,7 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
 const { initializeApp } = await import(base + "app.js");
 const { getAuth, onAuthStateChanged } = await import(base + "auth.js");
-const { initializeFirestore, persistentLocalCache, doc, getDoc, collection, onSnapshot, writeBatch, arrayUnion, query, where, getDocsFromServer, runTransaction, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
+const { initializeFirestore, deleteDoc, persistentLocalCache, doc, getDoc, collection, onSnapshot, writeBatch, arrayUnion, query, where, getDocsFromServer, runTransaction, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
 
 const app = initializeApp({
   apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
@@ -110,9 +110,8 @@ function draw() {
     .sort((a, b) => a.namba.localeCompare(b.namba));
   $("rows").replaceChildren(el("p", found.length + " watumishi"), ...found.map(s => {
     const item = el("div", `${s.namba} · ${s.jinaLaKwanza} ${s.jinaLaMwisho} · ${s.nafasi} · ${s.maeneo.join(", ")} · ${s.simu} · ${s.hali}`, "item");
-    const b = el("button", "Hariri");
-    b.onclick = () => open_(s);
-    item.append(b);
+    item.append(actionRow([["Hariri", "hariri", () => open_(s)],
+      ["Futa", "futa", () => confirm("Futa " + s.jinaLaKwanza + " " + s.jinaLaMwisho + "? Kama ameacha kazi, tumia INACTIVE.") && deleteDoc(doc(db, "staff", s.id)).catch(fail)]]));
     return item;
   }));
 }
