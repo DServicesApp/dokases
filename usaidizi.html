@@ -21,6 +21,7 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 .item{background:var(--card);border-left:5px solid #f2b134;border-radius:7px;padding:12px;margin-top:8px}
 [hidden]{display:none}
 header nav button{flex:0 0 auto;white-space:nowrap;margin:0;padding:8px 12px}
+.pair{display:flex;gap:8px;margin-top:8px}.pair>*{flex:1 1 0;width:0;min-width:0;height:48px;margin:0}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -41,8 +42,10 @@ header nav button{flex:0 0 auto;white-space:nowrap;margin:0;padding:8px 12px}
   <div id="stats"></div>
   <div id="list" hidden>
     <input id="q" type="search" placeholder="Tafuta...">
-    <select id="st"></select>
-    <button id="new">+ Mpya</button>
+    <div class="pair">
+      <select id="st"></select>
+      <button type="button" id="new">+ Mpya</button>
+    </div>
     <form id="f" hidden></form>
     <div id="rows"></div>
   </div>
@@ -80,15 +83,21 @@ const SCHEMA = {
   maombi: [["tarehe","Tarehe","date",1],["mteja","Jina la mteja","text",1],["simu","Simu","tel",1],["mtejaNi","Mteja ni",["Mtu Binafsi","Kikundi","Taasisi"],1],["eneo","Eneo","text"],
     ["aina","Aina ya huduma",AINA,1],["maelezo","Maelezo","area"],["idadi","Idadi (hiari)","number"],["thamani","Thamani TSh (hiari)","number"],["gharama","Gharama za huduma TSh","number"],
     ["mwisho","Tarehe ya kukamilisha","date"],["mtoa","Mtoa huduma",providers],["ridhaa","Ridhaa ya kutoa namba ya simu",["HAPANA","NDIYO"],1],
-    ["hali","Hali",["ODA MPYA","INASUBIRI","INAENDELEA","IMEKAMILIKA","IMEPOKELEWA","IMESITISHWA"],1]],
+    ["hali","Hali",["ODA MPYA","INAYOENDELEA","IMEKAMILIKA"],1]],
   watoa: [["jina","Jina","text",1],["simu","Simu","tel",1],["aina","Aina",AINA,1],["huduma","Huduma anayotoa","text",1],["eneo","Eneo","text"],["hali","Hali",["ACTIVE","INACTIVE"],1]],
-  fedha: [["tarehe","Tarehe","date",1],["oda","Namba ya oda (hiari)",orders],["aina","Aina",["MAPATO","MATUMIZI"],1],["maelezo","Maelezo","area",1],["kiasi","Kiasi TSh","number",1],
-    ["hali","Hali",["INASUBIRI","MALIPO SEHEMU","MALIPO YAMEKAMILIKA","THIBITISHA","IMEIDHINISHWA","IMELIPWA"],1]]
+  fedha: [["tarehe","Tarehe","date",1],["oda","Namba ya oda (hiari)",orders],["aina","Aina",["MAPATO","MATUMIZI"],1],["maelezo","Maelezo","area",1],["kiasi","Kiasi chote TSh","number",1],["kilicholipwa","Kilicholipwa TSh","number",1]]
 };
+const STATES = { MAPATO: ["HAJALIPA", "AMELIPA SEHEMU", "AMELIPA YOTE"], MATUMIZI: ["HATUJALIPA", "TUMELIPA SEHEMU", "TUMELIPA YOTE"] };
+// rekodi za zamani hazina "kilicholipwa"
+const paid = r => r.kilicholipwa ?? (["MALIPO YAMEKAMILIKA", "IMELIPWA"].includes(r.hali) ? r.kiasi : 0);
+const state = r => r.hali === "IMEFUTWA" ? r.hali : STATES[r.aina][paid(r) <= 0 ? 0 : paid(r) < r.kiasi ? 1 : 2];
+// hali za zamani zinasomwa kwa majina mapya
+const OLD = { INASUBIRI: "INAYOENDELEA", INAENDELEA: "INAYOENDELEA", IMEUNGANISHWA: "INAYOENDELEA", IMEPOKELEWA: "IMEKAMILIKA" };
+const shown = h => h === "INAYOENDELEA" ? "INAYOENDELEA (inashughulikiwa)" : h;
 const line = {
-  maombi: r => `${r.namba} · ${r.tarehe} · ${r.mteja} · ${r.simu} · ${r.aina} · ${r.hali}${r.mtoa ? " · " + r.mtoa : ""}`,
+  maombi: r => `${r.namba} · ${r.tarehe} · ${r.mteja} · ${r.simu} · ${r.aina} · ${shown(r.hali)}${r.mtoa ? " · " + r.mtoa : ""}`,
   watoa: r => `${r.jina} · ${r.huduma} · ${r.aina} · ${r.eneo || ""} · ${r.simu} · ${r.hali}`,
-  fedha: r => `${r.tarehe} · ${r.aina} · ${r.maelezo} · ${money(r.kiasi)} · ${r.hali}${r.oda ? " · " + r.oda : ""}`
+  fedha: r => `${r.tarehe} · ${r.aina} · ${r.maelezo} · ${money(r.kiasi)} · Kilicholipwa ${money(paid(r))} · Deni ${money(r.hali === "IMEFUTWA" ? 0 : r.kiasi - paid(r))} · ${state(r)}${r.oda ? " · " + r.oda : ""}`
 };
 
 function openForm(r) {
@@ -118,10 +127,15 @@ $("f").onsubmit = async ev => {
   ev.preventDefault();
   const row = Object.fromEntries(new FormData($("f")));
   for (const [name, , type] of SCHEMA[tab]) if (type === "number") row[name] = Number(row[name] || 0);
+  if (tab === "fedha") {
+    if (row.kiasi <= 0) return say("Andika kiasi chote.");
+    if (row.kilicholipwa > row.kiasi) return say("Kilicholipwa kimezidi kiasi chote.");
+    row.hali = state(row);
+  }
   Object.assign(row, { updatedBy: uid, updatedAt: serverTimestamp() });
   const name = COL[tab];
   if (editing) {
-    if (tab === "fedha") row.historia = arrayUnion({ kiasi: editing.kiasi, hali: editing.hali, by: uid, at: new Date().toISOString() });
+    if (tab === "fedha") row.historia = arrayUnion({ kiasi: editing.kiasi, kilicholipwa: editing.kilicholipwa, hali: editing.hali, by: uid, at: new Date().toISOString() });
     updateDoc(doc(db, name, editing.id), row).catch(fail);
   } else {
     Object.assign(row, { mhudumu: myName, createdAt: serverTimestamp() });
@@ -151,7 +165,7 @@ function messages(r) {
   const kazi = [r.aina, (r.maelezo || "").trim()].filter(Boolean).join(": ");
   const forClient = DONE
     ? ["USAIDIZI", `Ndugu mteja ${r.mteja},`, `Kazi ya ${kazi} imekamilika.`, r.gharama ? `Gharama ya huduma: ${money(r.gharama)}` : "", "Asante.", "Karibu tena."].filter(Boolean).join("\n")
-    : `${head}Ombi ${r.namba} (${r.aina}): ${r.hali}.\nAsante.`;
+    : `${head}Ndugu mteja ${r.mteja}, ${r.hali === "INAYOENDELEA" ? "oda yako " + r.namba + " (" + r.aina + ") inashughulikiwa." : "tumepokea oda yako " + r.namba + " (" + r.aina + ")."}\nAsante.`;
   const list = [["Kwa mteja", r.simu, forClient]];
   if (provider && !DONE) list.push(["Kwa mtoa huduma", provider.simu, `${head}Kazi ${r.namba}: ${r.aina}. ${r.maelezo || ""}\nEneo: ${r.eneo || "-"}` + (r.ridhaa === "NDIYO" ? `\nMteja: ${r.mteja}, ${r.simu}` : "")]);
   $("send").replaceChildren(...list.map(([title, phone, text]) => {
@@ -176,19 +190,19 @@ function draw() {
   if (tab === "home") {
     const m = data.maombi.filter(x => x.tarehe.startsWith(year));
     const f = data.fedha.filter(x => x.tarehe.startsWith(year));
-    const sum = test => f.filter(test).reduce((s, x) => s + x.kiasi, 0);
-    const inc = sum(x => x.aina === "MAPATO" && x.hali === "MALIPO YAMEKAMILIKA");
-    const out = sum(x => x.aina === "MATUMIZI" && x.hali === "IMELIPWA");
+    const live = f.filter(x => x.hali !== "IMEFUTWA");
+    const total = (aina, value) => live.filter(x => x.aina === aina).reduce((t, x) => t + value(x), 0);
+    const inc = total("MAPATO", paid), out = total("MATUMIZI", paid);
     const done = m.filter(x => ["IMEKAMILIKA", "IMEPOKELEWA"].includes(x.hali)).length;
     $("stats").replaceChildren(...[["Maombi yote", m.length], ["Oda mpya", m.filter(x => x.hali === "ODA MPYA").length],
-      ["Zinazoendelea", m.filter(x => x.hali === "INAENDELEA").length], ["Zilizokamilika", `${done} (${m.length ? Math.round(done / m.length * 100) : 0}%)`],
+      ["Zinazoendelea", m.filter(x => x.hali === "INAYOENDELEA").length], ["Zilizokamilika", `${done} (${m.length ? Math.round(done / m.length * 100) : 0}%)`],
       ["Mapato", money(inc)], ["Matumizi", money(out)], ["Salio", money(inc - out)],
-      ["Mapato yanayosubiri", money(sum(x => x.aina === "MAPATO" && !["MALIPO YAMEKAMILIKA", "IMEFUTWA"].includes(x.hali)))]]
+      ["Tunaodai", money(total("MAPATO", x => x.kiasi - paid(x)))], ["Tunaodaiwa", money(total("MATUMIZI", x => x.kiasi - paid(x)))]]
       .map(([a, b]) => el("div", `${a}: ${b}`, "item")));
     return;
   }
   const q = $("q").value.trim().toLowerCase();
-  const found = data[tab].filter(r => (!$("st").value || r.hali === $("st").value) && line[tab](r).toLowerCase().includes(q))
+  const found = data[tab].filter(r => (!$("st").value || (tab === "fedha" ? state(r) : r.hali) === $("st").value) && line[tab](r).toLowerCase().includes(q))
     .sort((a, b) => (b.tarehe || "").localeCompare(a.tarehe || "") || line[tab](a).localeCompare(line[tab](b)));
   $("rows").replaceChildren(el("p", found.length + " rekodi"), ...found.map(r => {
     const item = el("div", line[tab](r), "item");
@@ -197,7 +211,7 @@ function draw() {
       const sababu = prompt("Sababu ya kufuta?")?.trim();
       if (sababu) updateDoc(doc(db, name, r.id), { hali: "IMEFUTWA", sababu, updatedBy: uid, updatedAt: serverTimestamp() }).catch(fail);
     }]);
-    if (!voided) acts.push(["Hariri", "hariri", () => openForm(r)]);
+    if (!voided) acts.push(["Hariri", "hariri", () => openForm(tab === "fedha" ? { ...r, kilicholipwa: paid(r) } : r)]);
     acts.push(["Futa", "futa", () => {
       if (tab === "fedha" && !voided) return say("Bonyeza Futa kosa kwanza.");
       if (confirm("Futa kabisa? Hairudi.")) deleteDoc(doc(db, name, r.id)).catch(fail);
@@ -213,7 +227,7 @@ function show(t) {
   $("send").replaceChildren();
   $("q").value = "";
   say("");
-  const halis = t === "home" ? [] : SCHEMA[t].find(x => x[0] === "hali")[2];
+  const halis = t === "home" ? [] : t === "fedha" ? [...STATES.MAPATO, ...STATES.MATUMIZI, "IMEFUTWA"] : SCHEMA[t].find(x => x[0] === "hali")[2];
   $("st").replaceChildren(new Option("Hali zote", ""), ...halis.map(v => new Option(v)));
   document.querySelectorAll("[data-t]").forEach(b => b.style.background = b.dataset.t === t ? "#b26a00" : "");
   draw();
@@ -232,7 +246,8 @@ onAuthStateChanged(auth, async user => {
     myName = me.jina || user.email;
     $("app").hidden = false;
     show("home");
-    for (const key in COL) onSnapshot(collection(db, COL[key]), s => { data[key] = s.docs.map(x => ({ id: x.id, ...x.data() })); draw(); }, fail);
+    for (const key in COL) onSnapshot(collection(db, COL[key]), s => { data[key] = s.docs.map(x => ({ id: x.id, ...x.data() }));
+      if (key === "maombi") data[key].forEach(m => m.hali = OLD[m.hali] || m.hali); draw(); }, fail);
   } catch (err) { fail(err); }
 });
 </script>
