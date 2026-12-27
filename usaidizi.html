@@ -76,15 +76,15 @@ const AINA = ["Uratibu", "Usimamizi", "Ubunifu", "Stationary"];
 let uid, myName = "", tab = "home", editing = null;
 const data = { maombi: [], watoa: [], fedha: [] };
 const COL = { maombi: "usaidiziMaombi", watoa: "usaidiziWatoa", fedha: "usaidiziFedha" };
-const providers = () => data.watoa.filter(w => w.hali === "ACTIVE").map(w => `${w.jina} (${w.huduma})`);
+const providers = () => data.watoa.filter(w => w.hali === "ACTIVE").map(w => `${w.jina} (${w.aina})`);
 const orders = () => data.maombi.map(m => m.namba);
 // [jina la field, lebo, aina au chaguzi, lazima]
 const SCHEMA = {
   maombi: [["tarehe","Tarehe","date",1],["mteja","Jina la mteja","text",1],["simu","Simu","tel",1],["mtejaNi","Mteja ni",["Mtu Binafsi","Kikundi","Taasisi"],1],["eneo","Eneo","text"],
     ["aina","Aina ya huduma",AINA,1],["maelezo","Maelezo","area"],["idadi","Idadi (hiari)","number"],["thamani","Thamani TSh (hiari)","number"],["gharama","Gharama za huduma TSh","number"],
-    ["mwisho","Tarehe ya kukamilisha","date"],["mtoa","Mtoa huduma",providers],["ridhaa","Ridhaa ya kutoa namba ya simu",["HAPANA","NDIYO"],1],
+    ["mwisho","Tarehe ya kukamilisha","date"],["mtoa","Mtoa huduma",providers],
     ["hali","Hali",["ODA MPYA","INAYOENDELEA","IMEKAMILIKA"],1]],
-  watoa: [["jina","Jina","text",1],["simu","Simu","tel",1],["aina","Aina",AINA,1],["huduma","Huduma anayotoa","text",1],["eneo","Eneo","text"],["hali","Hali",["ACTIVE","INACTIVE"],1]],
+  watoa: [["jina","Jina","text",1],["simu","Simu","tel",1],["aina","Huduma anayotoa",AINA,1],["eneo","Eneo la makazi","text"],["maelezo","Maelezo","area"],["hali","Hali",["ACTIVE","INACTIVE"],1]],
   fedha: [["tarehe","Tarehe","date",1],["oda","Namba ya oda (hiari)",orders],["aina","Aina",["MAPATO","MATUMIZI"],1],["maelezo","Maelezo","area",1],["kiasi","Kiasi chote TSh","number",1],["kilicholipwa","Kilicholipwa TSh","number",1]]
 };
 const STATES = { MAPATO: ["HAJALIPA", "AMELIPA SEHEMU", "AMELIPA YOTE"], MATUMIZI: ["HATUJALIPA", "TUMELIPA SEHEMU", "TUMELIPA YOTE"] };
@@ -96,7 +96,7 @@ const OLD = { INASUBIRI: "INAYOENDELEA", INAENDELEA: "INAYOENDELEA", IMEUNGANISH
 const shown = h => h === "INAYOENDELEA" ? "INAYOENDELEA (inashughulikiwa)" : h;
 const line = {
   maombi: r => `${r.namba} · ${r.tarehe} · ${r.mteja} · ${r.simu} · ${r.aina} · ${shown(r.hali)}${r.mtoa ? " · " + r.mtoa : ""}`,
-  watoa: r => `${r.jina} · ${r.huduma} · ${r.aina} · ${r.eneo || ""} · ${r.simu} · ${r.hali}`,
+  watoa: r => `${r.jina} · ${r.aina} · ${r.eneo || ""} · ${r.maelezo || ""} · ${r.simu} · ${r.hali}`,
   fedha: r => `${r.tarehe} · ${r.aina} · ${r.maelezo} · ${money(r.kiasi)} · Kilicholipwa ${money(paid(r))} · Deni ${money(r.hali === "IMEFUTWA" ? 0 : r.kiasi - paid(r))} · ${state(r)}${r.oda ? " · " + r.oda : ""}`
 };
 
@@ -118,7 +118,10 @@ function openForm(r) {
     const box = el("label", label);
     box.append(input);
     return box;
-  }), el("button", "Hifadhi"), Object.assign(el("button", "Ghairi"), { type: "button", onclick: () => form.hidden = true }));
+  }));
+  const pair = el("div", "", "pair");
+  pair.append(el("button", "Hifadhi"), Object.assign(el("button", "Ghairi"), { type: "button", onclick: () => form.hidden = true }));
+  form.append(pair);
   form.hidden = false;
   scrollTo(0, 0);
 }
@@ -159,7 +162,7 @@ $("f").onsubmit = async ev => {
 };
 
 function messages(r) {
-  const provider = data.watoa.find(w => `${w.jina} (${w.huduma})` === r.mtoa);
+  const provider = data.watoa.find(w => r.mtoa?.startsWith(w.jina + " ("));
   const head = "DOKASES\nUSAIDIZI\n";
   const DONE = ["IMEKAMILIKA", "IMEPOKELEWA"].includes(r.hali);
   const kazi = [r.aina, (r.maelezo || "").trim()].filter(Boolean).join(": ");
@@ -167,7 +170,7 @@ function messages(r) {
     ? ["USAIDIZI", `Ndugu mteja ${r.mteja},`, `Kazi ya ${kazi} imekamilika.`, r.gharama ? `Gharama ya huduma: ${money(r.gharama)}` : "", "Asante.", "Karibu tena."].filter(Boolean).join("\n")
     : `${head}Ndugu mteja ${r.mteja}, ${r.hali === "INAYOENDELEA" ? "oda yako " + r.namba + " (" + r.aina + ") inashughulikiwa." : "tumepokea oda yako " + r.namba + " (" + r.aina + ")."}\nAsante.`;
   const list = [["Kwa mteja", r.simu, forClient]];
-  if (provider && !DONE) list.push(["Kwa mtoa huduma", provider.simu, `${head}Kazi ${r.namba}: ${r.aina}. ${r.maelezo || ""}\nEneo: ${r.eneo || "-"}` + (r.ridhaa === "NDIYO" ? `\nMteja: ${r.mteja}, ${r.simu}` : "")]);
+  if (provider && !DONE) list.push(["Kwa mtoa huduma", provider.simu, `${head}Kazi ${r.namba}: ${r.aina}. ${r.maelezo || ""}\nEneo: ${r.eneo || "-"}` + `\nMteja: ${r.mteja}, ${r.simu}`]);
   $("send").replaceChildren(...list.map(([title, phone, text]) => {
     const n = String(phone).replace(/\D/g, "").replace(/^0/, "255");
     const box = el("div", title, "item");
@@ -220,6 +223,9 @@ function draw() {
     if (tab === "maombi") item.append(actionRow([["Ujumbe", "ujumbe", () => messages(r)]]));
     return item;
   }));
+  const cards = [...$("rows").querySelectorAll(":scope > .item")];
+  const height = Math.max(0, ...cards.map(c => c.offsetHeight));
+  cards.forEach(c => c.style.height = height + "px");
 }
 function show(t) {
   tab = t;
@@ -247,6 +253,7 @@ onAuthStateChanged(auth, async user => {
     $("app").hidden = false;
     show("home");
     for (const key in COL) onSnapshot(collection(db, COL[key]), s => { data[key] = s.docs.map(x => ({ id: x.id, ...x.data() }));
+      if (key === "watoa") data[key].forEach(w => w.maelezo ??= w.huduma || "");
       if (key === "maombi") data[key].forEach(m => m.hali = OLD[m.hali] || m.hali); draw(); }, fail);
   } catch (err) { fail(err); }
 });
