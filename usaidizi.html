@@ -76,7 +76,7 @@ const AINA = ["Uratibu", "Usimamizi", "Ubunifu", "Stationary"];
 let uid, myName = "", tab = "home", editing = null;
 const data = { maombi: [], watoa: [], fedha: [] };
 const COL = { maombi: "usaidiziMaombi", watoa: "usaidiziWatoa", fedha: "usaidiziFedha" };
-const providers = () => data.watoa.filter(w => w.hali === "ACTIVE").map(w => `${w.jina} (${w.aina})`);
+const providers = () => data.watoa.filter(w => w.hali === "ACTIVE").map(w => `${w.jina} (${w.aina.join(", ")})`);
 const orders = () => data.maombi.map(m => m.namba);
 // [jina la field, lebo, aina au chaguzi, lazima]
 const SCHEMA = {
@@ -84,7 +84,7 @@ const SCHEMA = {
     ["aina","Aina ya huduma",AINA,1],["maelezo","Maelezo","area"],["idadi","Idadi (hiari)","number"],["thamani","Thamani TSh (hiari)","number"],["gharama","Gharama za huduma TSh","number"],
     ["mwisho","Tarehe ya kukamilisha","date"],["mtoa","Mtoa huduma",providers],
     ["hali","Hali",["ODA MPYA","INAYOENDELEA","IMEKAMILIKA"],1]],
-  watoa: [["jina","Jina","text",1],["simu","Simu","tel",1],["aina","Huduma anayotoa",AINA,1],["eneo","Eneo la makazi","text"],["maelezo","Maelezo","area"],["hali","Hali",["ACTIVE","INACTIVE"],1]],
+  watoa: [["jina","Jina","text",1],["simu","Simu","tel",1],["aina","Huduma anayotoa","multi",1],["eneo","Eneo la makazi","text"],["maelezo","Maelezo","area"],["hali","Hali",["ACTIVE","INACTIVE"],1]],
   fedha: [["tarehe","Tarehe","date",1],["oda","Namba ya oda (hiari)",orders],["aina","Aina",["MAPATO","MATUMIZI"],1],["maelezo","Maelezo","area",1],["kiasi","Kiasi chote TSh","number",1],["kilicholipwa","Kilicholipwa TSh","number",1]]
 };
 const STATES = { MAPATO: ["HAJALIPA", "AMELIPA SEHEMU", "AMELIPA YOTE"], MATUMIZI: ["HATUJALIPA", "TUMELIPA SEHEMU", "TUMELIPA YOTE"] };
@@ -96,14 +96,27 @@ const OLD = { INASUBIRI: "INAYOENDELEA", INAENDELEA: "INAYOENDELEA", IMEUNGANISH
 const shown = h => h === "INAYOENDELEA" ? "INAYOENDELEA (inashughulikiwa)" : h;
 const line = {
   maombi: r => `${r.namba} · ${r.tarehe} · ${r.mteja} · ${r.simu} · ${r.aina} · ${shown(r.hali)}${r.mtoa ? " · " + r.mtoa : ""}`,
-  watoa: r => `${r.jina} · ${r.aina} · ${r.eneo || ""} · ${r.maelezo || ""} · ${r.simu} · ${r.hali}`,
+  watoa: r => `${r.jina} · ${r.aina.join(", ")} · ${r.eneo || ""} · ${r.maelezo || ""} · ${r.simu} · ${r.hali}`,
   fedha: r => `${r.tarehe} · ${r.aina} · ${r.maelezo} · ${money(r.kiasi)} · Kilicholipwa ${money(paid(r))} · Deni ${money(r.hali === "IMEFUTWA" ? 0 : r.kiasi - paid(r))} · ${state(r)}${r.oda ? " · " + r.oda : ""}`
 };
 
+function ticks(name, label, chosen) {
+  const group = el("div");
+  const all = el("input");
+  all.type = "checkbox";
+  const boxes = AINA.map(v => Object.assign(el("input"), { type: "checkbox", name, value: v, checked: chosen.includes(v) }));
+  const row = (box, text) => { const l = el("label", "", "check"); l.append(box, text); return l; };
+  all.checked = boxes.every(b => b.checked);
+  all.onchange = () => boxes.forEach(b => b.checked = all.checked);
+  boxes.forEach(b => b.onchange = () => all.checked = boxes.every(x => x.checked));
+  group.append(el("p", label), row(all, "Zote"), ...boxes.map((b, i) => row(b, AINA[i])));
+  return group;
+}
 function openForm(r) {
   editing = r;
   const form = $("f");
   form.replaceChildren(...SCHEMA[tab].map(([name, label, type, required]) => {
+    if (type === "multi") return ticks(name, label, r?.[name] || []);
     const values = typeof type === "function" ? type() : Array.isArray(type) ? type : null;
     const input = el(values ? "select" : type === "area" ? "textarea" : "input");
     if (values) input.append(...(required ? [] : [new Option("—", "")]), ...values.map(v => new Option(v)));
@@ -129,6 +142,10 @@ function openForm(r) {
 $("f").onsubmit = async ev => {
   ev.preventDefault();
   const row = Object.fromEntries(new FormData($("f")));
+  if (tab === "watoa") {
+    row.aina = new FormData($("f")).getAll("aina");
+    if (!row.aina.length) return say("Chagua angalau huduma moja.");
+  }
   for (const [name, , type] of SCHEMA[tab]) if (type === "number") row[name] = Number(row[name] || 0);
   if (tab === "fedha") {
     if (row.kiasi <= 0) return say("Andika kiasi chote.");
@@ -253,7 +270,7 @@ onAuthStateChanged(auth, async user => {
     $("app").hidden = false;
     show("home");
     for (const key in COL) onSnapshot(collection(db, COL[key]), s => { data[key] = s.docs.map(x => ({ id: x.id, ...x.data() }));
-      if (key === "watoa") data[key].forEach(w => w.maelezo ??= w.huduma || "");
+      if (key === "watoa") data[key].forEach(w => { w.maelezo ??= w.huduma || ""; w.aina = [].concat(w.aina || []); });
       if (key === "maombi") data[key].forEach(m => m.hali = OLD[m.hali] || m.hali); draw(); }, fail);
   } catch (err) { fail(err); }
 });
