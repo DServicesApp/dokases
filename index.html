@@ -13,7 +13,7 @@ header{background:var(--main);color:#fff;padding:20px;border-bottom:5px solid va
 h1{margin:0;font-size:1.5rem}
 main{max-width:480px;margin:0 auto;padding:20px}
 label{display:block;margin:14px 0 4px}
-input,button{width:100%;padding:13px;font:inherit;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+select,input,button{width:100%;padding:13px;font:inherit;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 button{background:var(--main);border-color:var(--main);color:#fff;margin-top:18px;font-weight:600}
 h2{font-size:1.1rem;margin:22px 0 8px}
 .item{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--sun);border-radius:8px;padding:14px;margin-bottom:10px}
@@ -38,7 +38,9 @@ h2{font-size:1.1rem;margin:22px 0 8px}
     <button>Ingia</button>
   </form>
   <section id="dash" hidden>
-    <div id="menu"></div>
+    <label for="huduma">HUDUMA</label>
+    <select id="huduma"></select>
+    <div id="kipengeleBox"><label for="kipengele">KIPENGELE</label><select id="kipengele"></select></div>
     <button id="out" type="button">Toka</button>
   </section>
 </main>
@@ -84,47 +86,46 @@ $("login").onsubmit = async e => {
 };
 $("out").onclick = () => signOut(auth);
 
+const TREE = { ELIMU: ["TUITION", "NURSERY", "DAYCARE", "MATOKEO"], USAIDIZI: ["USAIDIZI"] };
+const READY = { TUITION: "nyumbani.html" };
+let allowed = [];
+function fill(select, values, first) {
+  select.replaceChildren(...(first ? [new Option(first, "")] : []), ...values.map(v => new Option(v)));
+}
+function modulesFor(service) {
+  fill($("kipengele"), TREE[service].filter(m => allowed === "ALL" || allowed.includes(m)), "Chagua");
+}
+$("huduma").onchange = () => { localStorage.setItem("huduma", $("huduma").value); modulesFor($("huduma").value); say(""); };
+$("kipengele").onchange = () => {
+  const m = $("kipengele").value;
+  if (!m) return;
+  if (READY[m]) location.href = READY[m];
+  else say(m + ": Inakuja.");
+};
+window.addEventListener("pageshow", () => { $("kipengele").value = ""; });
+
 onAuthStateChanged(auth, async user => {
   $("login").hidden = !!user;
   $("dash").hidden = !user;
-  $("menu").replaceChildren();
   if (!user) return say("Ingia ili kuendelea.");
-  say("Inapakia huduma…");
+  say("Inapakia…");
   try {
     const me = (await getDoc(doc(db, "users", user.uid))).data();
     if (!me) return say("Akaunti yako haipo kwenye users.");
     if (me.status !== "active") return say("Akaunti yako haijawashwa.");
-
-    const [mods, perms] = await Promise.all([
-      getDocs(collection(db, "modules")),
-      getDocs(query(collection(db, "permissions"), where("roleId", "==", me.roleId)))
-    ]);
-    const allowed = new Set(perms.docs.map(d => d.data()).filter(p => p.ona === true).map(p => p.moduleId));
-    const list = mods.docs.map(d => ({ id: d.id, ...d.data() }))
-      .filter(m => m.status === "active" && allowed.has(m.id));
-
+    localStorage.setItem("role", me.roleId);
+    if (me.roleId === "OWNER") allowed = "ALL";
+    else {
+      const perms = await getDocs(query(collection(db, "permissions"), where("roleId", "==", me.roleId)));
+      allowed = perms.docs.map(d => d.data()).filter(p => p.ona === true).map(p => p.moduleId);
+    }
+    const services = Object.keys(TREE).filter(s => allowed === "ALL" || TREE[s].some(m => allowed.includes(m)));
+    if (!services.length) return say("Bado huna ruhusa ya huduma yoyote.");
+    fill($("huduma"), services);
+    const last = localStorage.getItem("huduma");
+    if (services.includes(last)) $("huduma").value = last;
+    modulesFor($("huduma").value);
     say("Karibu, " + (me.jina || user.email));
-
-    const groups = list.filter(m => !m.parentId);
-    groups.forEach(g => {
-      $("menu").append(el("h2", g.jina));
-      const kids = list.filter(m => m.parentId === g.id);
-      kids.forEach(k => {
-        const item = el("div", k.jina, "item");
-        if (k.id === "TUITION") {
-          const a = el("a", k.jina + " ›");
-          a.href = "tuition.html";
-          a.style.cssText = "display:block;color:inherit";
-          item.replaceChildren(a);
-        }
-        $("menu").append(item);
-      });
-      if (!kids.length) $("menu").append(el("div", "Bado hakuna huduma ndani yake.", "item"));
-    });
-    // moduli ambazo mama yake hana ruhusa
-    list.filter(m => m.parentId && !groups.some(g => g.id === m.parentId))
-      .forEach(m => $("menu").append(el("div", m.jina, "item")));
-    if (!list.length) say("Bado huna ruhusa ya huduma yoyote.");
   } catch (err) {
     say("Imeshindikana kusoma data: " + (err.code || err.message));
   }

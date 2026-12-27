@@ -62,6 +62,7 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
   <div id="rows"></div>
 </div>
 </main>
+<script src="nav.js"></script>
 <script type="module">
 const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
 const { initializeApp } = await import(base + "app.js");
@@ -115,6 +116,7 @@ function draw() {
     return item;
   }));
 }
+$("area").value = new URLSearchParams(location.search).get("eneo") || "";
 $("q").oninput = $("area").oninput = draw;
 
 form.onsubmit = async e => {
