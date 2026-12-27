@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="sw">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DOKASES - Usaidizi</title>
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#14322e;--line:#d5dfdc;--main:#0f6b5c;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1c1a;--card:#172825;--ink:#e8f1ef;--line:#2b403c;--main:#2c8f7d;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:var(--main);color:#fff;padding:16px;border-bottom:5px solid #f2b134}
+header a{color:#fff}
+main{max-width:560px;margin:auto;padding:16px}
+nav{display:flex;flex-wrap:wrap;gap:6px}nav button{flex:1 1 30%;width:auto}
+label{display:block;margin-top:10px}
+input,select,textarea,button{width:100%;padding:11px;font:inherit;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
+.check{display:flex;gap:10px;align-items:center}
+.check input{width:auto}
+.item{background:var(--card);border-left:5px solid #f2b134;border-radius:7px;padding:12px;margin-top:8px}
+[hidden]{display:none}
+</style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0f6b5c">
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+</head>
+<body>
+<header style="text-align:center">
+  <a href="./" style="display:block;font-weight:700;text-decoration:none">‹ USAIDIZI - USAIDIZI</a>
+  <nav style="flex-wrap:nowrap;overflow-x:auto;margin-top:8px">
+    <button data-t="home">Nyumbani</button><button data-t="maombi">Maombi</button><button data-t="watoa">Watoa huduma</button><button data-t="fedha">Fedha</button>
+  </nav>
+</header>
+<main>
+<p id="msg" role="status">Inapakia…</p>
+<div id="app" hidden>
+  <label id="yearBox">Mwaka<input id="year" type="number"></label>
+  <div id="stats"></div>
+  <div id="list" hidden>
+    <input id="q" type="search" placeholder="Tafuta...">
+    <select id="st"></select>
+    <button id="new">+ Mpya</button>
+    <form id="f" hidden></form>
+    <div id="rows"></div>
+  </div>
+  <div id="send"></div>
+</div>
+</main>
+<script src="nav.js?tools"></script>
+<script type="module">
+const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
+const { initializeApp } = await import(base + "app.js");
+const { getAuth, onAuthStateChanged } = await import(base + "auth.js");
+const { initializeFirestore, persistentLocalCache, doc, getDoc, collection, onSnapshot, setDoc, updateDoc, deleteDoc, arrayUnion, runTransaction, serverTimestamp } = await import(base + "firestore.js");
+const app = initializeApp({
+  apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
+  authDomain: "dokases-f8d9c.firebaseapp.com",
+  projectId: "dokases-f8d9c",
+  appId: "1:120519532505:web:ac4e0566029c49d70b43c8"
+});
+const auth = getAuth(app);
+const db = initializeFirestore(app, { localCache: persistentLocalCache() });
+const $ = id => document.getElementById(id);
+const say = t => $("msg").textContent = t;
+const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
+const fail = e => say("Imeshindikana: " + (e.code || e.message));
+const money = n => "TSh " + Number(n || 0).toLocaleString("en-US");
+const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); };
+const AINA = ["Uratibu", "Usimamizi", "Ubunifu"];
+let uid, myName = "", tab = "home", editing = null;
+const data = { maombi: [], watoa: [], fedha: [] };
+const COL = { maombi: "usaidiziMaombi", watoa: "usaidiziWatoa", fedha: "usaidiziFedha" };
+const providers = () => data.watoa.filter(w => w.hali === "ACTIVE").map(w => `${w.jina} (${w.huduma})`);
+const orders = () => data.maombi.map(m => m.namba);
+// [jina la field, lebo, aina au chaguzi, lazima]
+const SCHEMA = {
+  maombi: [["tarehe","Tarehe","date",1],["mteja","Jina la mteja","text",1],["simu","Simu","tel",1],["mtejaNi","Mteja ni",["Mtu Binafsi","Kikundi","Taasisi"],1],["eneo","Eneo","text"],
+    ["aina","Aina ya huduma",AINA,1],["maelezo","Maelezo","area"],["idadi","Idadi (hiari)","number"],["thamani","Thamani TSh (hiari)","number"],["gharama","Gharama za huduma TSh","number"],
+    ["mwisho","Tarehe ya kukamilisha","date"],["mtoa","Mtoa huduma",providers],["ridhaa","Ridhaa ya kutoa namba ya simu",["HAPANA","NDIYO"],1],
+    ["hali","Hali",["ODA MPYA","INASUBIRI","IMEUNGANISHWA","INAENDELEA","IMEKAMILIKA","IMEPOKELEWA","IMESITISHWA"],1]],
+  watoa: [["jina","Jina","text",1],["simu","Simu","tel",1],["aina","Aina",AINA,1],["huduma","Huduma anayotoa","text",1],["eneo","Eneo","text"],["hali","Hali",["ACTIVE","INACTIVE"],1]],
+  fedha: [["tarehe","Tarehe","date",1],["oda","Namba ya oda (hiari)",orders],["aina","Aina",["MAPATO","MATUMIZI"],1],["maelezo","Maelezo","area",1],["kiasi","Kiasi TSh","number",1],
+    ["hali","Hali",["INASUBIRI","MALIPO SEHEMU","MALIPO YAMEKAMILIKA","THIBITISHA","IMEIDHINISHWA","IMELIPWA"],1]]
+};
+const line = {
+  maombi: r => `${r.namba} · ${r.tarehe} · ${r.mteja} · ${r.simu} · ${r.aina} · ${r.hali}${r.mtoa ? " · " + r.mtoa : ""}`,
+  watoa: r => `${r.jina} · ${r.huduma} · ${r.aina} · ${r.eneo || ""} · ${r.simu} · ${r.hali}`,
+  fedha: r => `${r.tarehe} · ${r.aina} · ${r.maelezo} · ${money(r.kiasi)} · ${r.hali}${r.oda ? " · " + r.oda : ""}`
+};
+
+function openForm(r) {
+  editing = r;
+  const form = $("f");
+  form.replaceChildren(...SCHEMA[tab].map(([name, label, type, required]) => {
+    const values = typeof type === "function" ? type() : Array.isArray(type) ? type : null;
+    const input = el(values ? "select" : type === "area" ? "textarea" : "input");
+    if (values) input.append(...(required ? [] : [new Option("—", "")]), ...values.map(v => new Option(v)));
+    else if (type !== "area") input.type = type;
+    if (type === "number") input.min = 0;
+    input.name = name;
+    input.required = !!required;
+    if (r?.[name] !== undefined) {
+      if (values && r[name] && !values.includes(r[name])) input.add(new Option(r[name]));
+      input.value = r[name];
+    } else if (name === "tarehe") input.value = today();
+    const box = el("label", label);
+    box.append(input);
+    return box;
+  }), el("button", "Hifadhi"), Object.assign(el("button", "Ghairi"), { type: "button", onclick: () => form.hidden = true }));
+  form.hidden = false;
+  scrollTo(0, 0);
+}
+
+$("f").onsubmit = async ev => {
+  ev.preventDefault();
+  const row = Object.fromEntries(new FormData($("f")));
+  for (const [name, , type] of SCHEMA[tab]) if (type === "number") row[name] = Number(row[name] || 0);
+  Object.assign(row, { updatedBy: uid, updatedAt: serverTimestamp() });
+  const name = COL[tab];
+  if (editing) {
+    if (tab === "fedha") row.historia = arrayUnion({ kiasi: editing.kiasi, hali: editing.hali, by: uid, at: new Date().toISOString() });
+    updateDoc(doc(db, name, editing.id), row).catch(fail);
+  } else {
+    Object.assign(row, { mhudumu: myName, createdAt: serverTimestamp() });
+    const ref = doc(collection(db, name));
+    if (tab !== "maombi") setDoc(ref, row).catch(fail);
+    else {
+      if (!navigator.onLine) return say("Ombi jipya linahitaji mtandao.");
+      const year = row.tarehe.slice(0, 4), counter = doc(db, "counters", "USAIDIZI_" + year);
+      try {
+        await runTransaction(db, async tx => {
+          const last = ((await tx.get(counter)).data()?.last || 0) + 1;
+          tx.set(counter, { last });
+          tx.set(ref, { ...row, namba: `US-${year}-${String(last).padStart(4, "0")}` });
+        });
+      } catch (err) { return fail(err); }
+    }
+  }
+  $("f").hidden = true;
+  say("Imehifadhiwa.");
+  if (tab === "maombi" && ["IMEKAMILIKA", "IMEPOKELEWA"].includes(row.hali) && editing?.hali !== row.hali) messages({ ...editing, ...row });
+};
+
+function messages(r) {
+  const provider = data.watoa.find(w => `${w.jina} (${w.huduma})` === r.mtoa);
+  const head = "DOKASES\nUSAIDIZI\n";
+  const DONE = ["IMEKAMILIKA", "IMEPOKELEWA"].includes(r.hali);
+  const kazi = [r.aina, (r.maelezo || "").trim()].filter(Boolean).join(": ");
+  const forClient = DONE
+    ? ["USAIDIZI", `Ndugu mteja ${r.mteja},`, `Kazi ya ${kazi} imekamilika.`, r.gharama ? `Gharama ya huduma: ${money(r.gharama)}` : "", "Asante.", "Karibu tena."].filter(Boolean).join("\n")
+    : `${head}Ombi ${r.namba} (${r.aina}): ${r.hali}.\nAsante.`;
+  const list = [["Kwa mteja", r.simu, forClient]];
+  if (provider && !DONE) list.push(["Kwa mtoa huduma", provider.simu, `${head}Kazi ${r.namba}: ${r.aina}. ${r.maelezo || ""}\nEneo: ${r.eneo || "-"}` + (r.ridhaa === "NDIYO" ? `\nMteja: ${r.mteja}, ${r.simu}` : "")]);
+  $("send").replaceChildren(...list.map(([title, phone, text]) => {
+    const n = String(phone).replace(/\D/g, "").replace(/^0/, "255");
+    const box = el("div", title, "item");
+    box.append(Object.assign(el("p", text), { style: "white-space:pre-wrap" }));
+    for (const [label, href] of [["Tuma SMS", `sms:+${n}?body=`], ["Tuma WhatsApp", `https://wa.me/${n}?text=`]]) {
+      const a = el("a", label);
+      a.href = href + encodeURIComponent(text);
+      a.style.cssText = "display:block;color:inherit;font-weight:600;padding:6px 0";
+      box.append(a);
+    }
+    return box;
+  }));
+  $("send").scrollIntoView();
+}
+
+function draw() {
+  const year = $("year").value;
+  $("yearBox").hidden = $("stats").hidden = tab !== "home";
+  $("list").hidden = tab === "home";
+  if (tab === "home") {
+    const m = data.maombi.filter(x => x.tarehe.startsWith(year));
+    const f = data.fedha.filter(x => x.tarehe.startsWith(year));
+    const sum = test => f.filter(test).reduce((s, x) => s + x.kiasi, 0);
+    const inc = sum(x => x.aina === "MAPATO" && x.hali === "MALIPO YAMEKAMILIKA");
+    const out = sum(x => x.aina === "MATUMIZI" && x.hali === "IMELIPWA");
+    const done = m.filter(x => ["IMEKAMILIKA", "IMEPOKELEWA"].includes(x.hali)).length;
+    $("stats").replaceChildren(...[["Maombi yote", m.length], ["Oda mpya", m.filter(x => x.hali === "ODA MPYA").length],
+      ["Zinazoendelea", m.filter(x => x.hali === "INAENDELEA").length], ["Zilizokamilika", `${done} (${m.length ? Math.round(done / m.length * 100) : 0}%)`],
+      ["Mapato", money(inc)], ["Matumizi", money(out)], ["Salio", money(inc - out)],
+      ["Mapato yanayosubiri", money(sum(x => x.aina === "MAPATO" && !["MALIPO YAMEKAMILIKA", "IMEFUTWA"].includes(x.hali)))]]
+      .map(([a, b]) => el("div", `${a}: ${b}`, "item")));
+    return;
+  }
+  const q = $("q").value.trim().toLowerCase();
+  const found = data[tab].filter(r => (!$("st").value || r.hali === $("st").value) && line[tab](r).toLowerCase().includes(q))
+    .sort((a, b) => (b.tarehe || "").localeCompare(a.tarehe || "") || line[tab](a).localeCompare(line[tab](b)));
+  $("rows").replaceChildren(el("p", found.length + " rekodi"), ...found.map(r => {
+    const item = el("div", line[tab](r), "item");
+    const name = COL[tab], acts = [], voided = r.hali === "IMEFUTWA";
+    if (tab === "fedha" && !voided) acts.push(["Futa kosa", "kosa", () => {
+      const sababu = prompt("Sababu ya kufuta?")?.trim();
+      if (sababu) updateDoc(doc(db, name, r.id), { hali: "IMEFUTWA", sababu, updatedBy: uid, updatedAt: serverTimestamp() }).catch(fail);
+    }]);
+    if (!voided) acts.push(["Hariri", "hariri", () => openForm(r)]);
+    acts.push(["Futa", "futa", () => {
+      if (tab === "fedha" && !voided) return say("Bonyeza Futa kosa kwanza.");
+      if (confirm("Futa kabisa? Hairudi.")) deleteDoc(doc(db, name, r.id)).catch(fail);
+    }]);
+    item.append(actionRow(acts));
+    if (tab === "maombi") item.append(actionRow([["Ujumbe", "ujumbe", () => messages(r)]]));
+    return item;
+  }));
+}
+function show(t) {
+  tab = t;
+  $("f").hidden = true;
+  $("send").replaceChildren();
+  $("q").value = "";
+  say("");
+  const halis = t === "home" ? [] : SCHEMA[t].find(x => x[0] === "hali")[2];
+  $("st").replaceChildren(new Option("Hali zote", ""), ...halis.map(v => new Option(v)));
+  document.querySelectorAll("[data-t]").forEach(b => b.style.background = b.dataset.t === t ? "#b26a00" : "");
+  draw();
+}
+document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => show(b.dataset.t));
+$("new").onclick = () => openForm(null);
+$("q").oninput = $("st").onchange = $("year").onchange = draw;
+$("year").value = new Date().getFullYear();
+
+onAuthStateChanged(auth, async user => {
+  if (!user) return location.replace("./");
+  uid = user.uid;
+  try {
+    const me = (await getDoc(doc(db, "users", uid))).data();
+    if (me.roleId !== "OWNER") return say("Usaidizi kwa sasa ni kwa mmiliki tu.");
+    myName = me.jina || user.email;
+    $("app").hidden = false;
+    show("home");
+    for (const key in COL) onSnapshot(collection(db, COL[key]), s => { data[key] = s.docs.map(x => ({ id: x.id, ...x.data() })); draw(); }, fail);
+  } catch (err) { fail(err); }
+});
+</script>
+</body>
+</html>

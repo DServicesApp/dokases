@@ -87,7 +87,7 @@ $("login").onsubmit = async e => {
 $("out").onclick = () => signOut(auth);
 
 const TREE = { ELIMU: ["TUITION", "NURSERY", "DAYCARE", "MATOKEO"], USAIDIZI: ["USAIDIZI"] };
-const READY = { TUITION: "nyumbani.html" };
+const READY = { TUITION: "nyumbani.html", USAIDIZI: "usaidizi.html" };
 let allowed = [];
 function fill(select, values, first) {
   select.replaceChildren(...(first ? [new Option(first, "")] : []), ...values.map(v => new Option(v)));

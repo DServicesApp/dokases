@@ -14,6 +14,7 @@ window.actionRow = function (buttons) {
   return row;
 };
 (function () {
+  if (location.pathname.endsWith("usaidizi.html")) return;
   const owner = localStorage.getItem("role") === "OWNER";
   const items = [["nyumbani.html", "Nyumbani"], ["tuition.html", "Wanafunzi"], ["mahudhurio.html", "Mahudhurio"],
     ["malipo.html", "Malipo", 1], ["matumizi.html", "Matumizi", 1], ["ratiba.html", "Ratiba"], ["watumishi.html?eneo=TUITION", "Watumishi", 1]];
