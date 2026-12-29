@@ -130,7 +130,7 @@ onAuthStateChanged(auth, async user => {
       a.href = href;
       return a;
     }));
-    if (!items.length) list.append(el("p", "Hakuna arifa kwa sasa."));
+    if (!items.length) list.append(el("p", "Hakuna tarifa kwa sasa."));
   }
   function draw() {
     const now = new Date();
