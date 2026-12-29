@@ -487,8 +487,7 @@ function watch(id, format) {
   run();
 }
 const smallRow = card => {
-  const row = make(`<div class="small"></div>`);
-  row.append(...card.querySelectorAll("button"));
+  const row = make(`<div class="small"></div>`); row.append(...card.querySelectorAll("button"));
   return row;
 };
 
