@@ -443,5 +443,182 @@ onAuthStateChanged(auth, async user => {
   } catch (err) { fail(err); }
 });
 </script>
+<script type="module">
+const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
+const { getApps, getApp } = await import(base + "app.js");
+const { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword } = await import(base + "auth.js");
+const { getFirestore, doc, getDoc, collection, onSnapshot } = await import(base + "firestore.js");
+while (!getApps().length) await new Promise(r => setTimeout(r, 50));
+
+const auth = getAuth(getApp()), db = getFirestore(getApp());
+const $ = id => document.getElementById(id);
+const make = html => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
+
+document.head.append(make(`<style>
+header{position:relative;padding-right:64px}
+#me{position:absolute;top:8px;right:10px;width:36px;height:36px;margin:0;padding:0;border-radius:50%;background:#fff;color:#0f6b5c}
+#prof{position:fixed;inset:0;background:#0009;z-index:20;padding:16px;overflow:auto}
+#prof form{position:relative;max-width:380px;margin:40px auto;background:var(--card);border-radius:12px;padding:16px}
+#px{position:absolute;top:6px;right:6px;width:40px;margin:0;padding:6px}
+#toka{display:block;width:140px;margin:14px auto 0;background:#b3261e}
+#cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}#cards .item b{display:block;font-size:26px}
+#bars{display:flex;justify-content:space-between;align-items:flex-end;text-align:center;font-size:11px}
+#bars i{display:inline-block;width:8px;margin:0 1px;background:#2563eb}#bars i+i{background:#d97706}
+#filters{display:flex;gap:6px;margin-top:8px}#filters select{flex:1;min-width:0;padding:8px 2px;font-size:13px}
+.head{display:flex;justify-content:space-between;margin-top:10px}.head button{width:auto;margin:0;padding:0;background:none;border:0;color:inherit;text-decoration:underline}
+#rows:not(.all) .item:nth-of-type(n+4),#subrows:not(.all) .item:nth-of-type(n+4),#classrows:not(.all) .item:nth-of-type(n+4){display:none}
+#rows>p{display:none}
+.small{display:flex;gap:6px}.small button{flex:1 1 0!important;margin:8px 0 0!important;padding:5px 2px!important;font-size:13px!important}
+</style>`));
+
+// Muhtasari
+const tab = make(`<button type="button">Muhtasari</button>`);
+document.querySelector("nav").prepend(tab);
+const home = make(`<section><label>Mwaka<select id="hy"></select></label><div id="cards"></div>
+<div class="item"><strong>Usajili mpya kwa jinsi</strong><p id="sum"></p><div id="bars"></div>
+<small><span style="color:#2563eb">■</span> ME &nbsp;<span style="color:#d97706">■</span> KE</small></div></section>`);
+$("list").before(home);
+const openHome = () => { for (const s of document.querySelectorAll("#app > section")) s.hidden = s !== home; };
+tab.onclick = openHome;
+document.querySelectorAll("nav button").forEach(b => b !== tab && b.addEventListener("click", () => home.hidden = true));
+openHome();
+
+// Vichujio mstari mmoja + orodha fupi
+const filters = make(`<div id="filters"></div>`);
+$("q").after(filters);
+filters.append($("fy"), $("fc"), $("fs"));
+// "N Rekodi ... Zote" juu ya kila orodha
+function watch(id, format) {
+  const box = $(id), head = make(`<div class="head"><span></span><button type="button">Zote...</button></div>`);
+  box.before(head);
+  const btn = head.lastChild;
+  btn.onclick = () => btn.textContent = box.classList.toggle("all") ? "Fupisha" : "Zote...";
+  const run = () => {
+    const cards = box.querySelectorAll(":scope > .item");
+    head.firstChild.textContent = cards.length + " Rekodi";
+    btn.hidden = cards.length <= 3;
+    cards.forEach(format);
+  };
+  new MutationObserver(run).observe(box, { childList: true });
+  run();
+}
+const smallRow = card => {
+  const row = make(`<div class="small"></div>`);
+  row.append(...card.querySelectorAll("button"));
+  return row;
+};
+
+function student(card) {
+    const parts = card.firstChild.textContent.split(" · ");
+    const hali = parts.find(p => /^(IN)?ACTIVE$/.test(p.trim())) || "";
+    const no = make(`<small></small>`);
+    no.textContent = parts[0];
+    const line = make(`<div style="display:flex;justify-content:space-between;gap:8px"><strong></strong><small></small></div>`);
+    line.firstChild.textContent = (parts[1] || "").replace(/\s+/g, " ").trim();
+    line.lastChild.textContent = hali;
+    const row = smallRow(card);
+    for (const b of row.children) if (/ujumbe/i.test(b.textContent)) {
+      b.textContent = "Ujumbe";
+      b.addEventListener("click", () => {
+        const box = make(`<div class="msg"></div>`);
+        box.append(...$("send").childNodes);
+        card.append(box);
+        card.scrollIntoView({ block: "nearest" });
+      });
+      card.addEventListener("click", e => {
+        const open = card.querySelector(".msg");
+        if (e.target === b && open) { e.stopPropagation(); open.remove(); }
+      }, true);
+    }
+    card.replaceChildren(no, line, row);
+}
+// Masomo na Madarasa: jina, kisha vitufe mstari mmoja
+function simple(card) {
+  const name = make(`<strong></strong>`);
+  name.textContent = card.firstChild.textContent;
+  card.replaceChildren(name, smallRow(card));
+}
+watch("rows", student);
+watch("subrows", simple);
+watch("classrows", simple);
+
+// Takwimu za mwaka
+let students = [], enrols = [], classes = [];
+function draw() {
+  const now = String(new Date().getFullYear());
+  const years = [...new Set([now, ...enrols.map(e => String(e.mwakaWaMasomo))])].sort();
+  const year = $("hy").value || now;
+  $("hy").replaceChildren(...years.map(y => new Option(y, y)));
+  $("hy").value = year;
+  const jinsi = new Map(students.map(s => [s.id, s.jinsi]));
+  const mine = enrols.filter(e => String(e.mwakaWaMasomo) === year);
+  const active = mine.filter(e => e.hali === "ACTIVE");
+  const count = (list, j) => list.filter(e => jinsi.get(e.studentId) === j).length;
+  $("cards").replaceChildren(...[["Wanafunzi", active.length], ["Madarasa", classes.filter(c => c.status === "active").length],
+    ["Wavulana (ME)", count(active, "ME")], ["Wasichana (KE)", count(active, "KE")]]
+    .map(([t, v]) => make(`<div class="item">${t}<b>${v}</b></div>`)));
+  // wapya tu: hana usajili wa mwaka wa nyuma
+  const fresh = mine.filter(e => !enrols.some(o => o.studentId === e.studentId && o.mwakaWaMasomo < e.mwakaWaMasomo));
+  const month = e => {
+    const old = String(e.tareheYaUsajiliAwali || "");
+    if (!old) return e.tareheYaUsajili?.toDate?.().getMonth() ?? new Date().getMonth();
+    const m = old.match(/^\d{4}-(\d{1,2})/) || old.match(/^\d{1,2}[\/.-](\d{1,2})/);
+    return m ? m[1] - 1 : -1;
+  };
+  const data = [...Array(12)].map((_, i) => ["ME", "KE"].map(j => count(fresh.filter(e => month(e) === i), j)));
+  const max = Math.max(1, ...data.flat());
+  const undated = fresh.filter(e => !(month(e) >= 0 && month(e) < 12)).length;
+  $("sum").textContent = `Jumla ${fresh.length} · ME ${count(fresh, "ME")} · KE ${count(fresh, "KE")}` + (undated ? ` · bila tarehe ${undated}` : "");
+  $("bars").replaceChildren(...data.map((d, i) => make(`<div><div style="height:90px;display:flex;align-items:flex-end">${d.map(n => `<i title="${n}" style="height:${n / max * 90}px"></i>`).join("")}</div>${"JFMAMJJASOND"[i]}</div>`)));
+}
+$("hy").onchange = draw;
+
+// Profile
+function profile(user, me) {
+  const k = make(`<button type="button" id="me" aria-label="Profile"></button>`);
+  k.textContent = (me.jina || user.email || "?")[0].toUpperCase();
+  document.querySelector("header").append(k);
+  k.onclick = () => {
+    const box = make(`<div id="prof"><form><button type="button" id="px" aria-label="Funga">X</button>
+<strong></strong><div></div>
+<label>Nenosiri la sasa<input type="password" name="old" autocomplete="current-password" required></label>
+<label>Nenosiri jipya<input type="password" name="a" autocomplete="new-password" minlength="6" required></label>
+<label>Rudia jipya<input type="password" name="b" autocomplete="new-password" required></label>
+<p role="status"></p><button>Hifadhi</button><button type="button" id="toka">Toka</button></form></div>`);
+    const form = box.firstChild, status = form.querySelector("p");
+    form.querySelector("strong").textContent = me.jina || user.email;
+    form.querySelector("strong").nextElementSibling.textContent = me.roleId || "";
+    document.body.append(box);
+    box.querySelector("#px").onclick = () => box.remove();
+    box.querySelector("#toka").onclick = async () => { await signOut(auth); location.replace("./"); };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const { old, a, b } = form.elements;
+      if (a.value !== b.value) return status.textContent = "Nenosiri jipya halifanani.";
+      if (!navigator.onLine) return status.textContent = "Kubadili nenosiri kunahitaji mtandao.";
+      try {
+        await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, old.value));
+        await updatePassword(user, a.value);
+        form.reset();
+        status.textContent = "Nenosiri limebadilishwa.";
+      } catch (err) {
+        status.textContent = /credential|password/.test(err.code) ? "Nenosiri la sasa si sahihi." : "Imeshindikana: " + err.code;
+      }
+    };
+  };
+}
+
+onAuthStateChanged(auth, async user => {
+  if (!user) return;
+  const me = (await getDoc(doc(db, "users", user.uid))).data() || {};
+  profile(user, me);
+  const perm = (await getDoc(doc(db, "permissions", me.roleId + "_TUITION"))).data() || {};
+  if (!perm.ona) return;
+  const listen = (name, use) => onSnapshot(collection(db, name), s => { use(s.docs.map(x => ({ id: x.id, ...x.data() }))); draw(); });
+  listen("students", r => students = r);
+  listen("enrollments", r => enrols = r);
+  listen("classes", r => classes = r);
+});
+</script>
 </body>
 </html>
