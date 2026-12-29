@@ -31,6 +31,14 @@ header{position:relative;padding-right:64px}
 #modes button{padding:8px 2px;font-size:13px}#modes .off{background:var(--card);color:var(--ink)}#when{flex:3;text-align:center;margin-top:8px;font-size:14px}
 #bars{display:flex;justify-content:space-between;text-align:center;font-size:11px}.col{height:90px;display:flex;align-items:flex-end}.col i{width:8px;margin:0 1px;background:#2563eb}.col i+i{background:#d97706}
 .top,.row{display:flex;justify-content:space-between;gap:8px}.row{font-size:13px;padding:6px 0;border-top:1px solid var(--line)}.top a{color:inherit}
+main{padding-top:4px}
+.hi{display:flex;justify-content:space-between;align-items:center;gap:8px}.hi p{margin:0;font-weight:600}.hi select{width:auto;padding:4px 8px}
+h3{margin:10px 0 2px;font-size:15px}
+#cards,#money{gap:6px}
+#cards .item,#money .item{margin-top:0;padding:6px 10px;font-size:13px;line-height:1.3;border-left:4px solid var(--c);border-bottom:4px solid var(--c)}
+#cards .item b,#money .item b{font-size:18px;color:inherit}
+.nav button{flex:0 0 36px;padding:2px;margin-top:6px}#when{flex:1;margin-top:6px}
+#modes{margin-bottom:0}#money{margin-top:6px}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -39,8 +47,7 @@ header{position:relative;padding-right:64px}
 </head>
 <body>
 <header></header>
-<main><p id="msg" role="status">Inapakia…</p>
-<label>Mwaka<select id="hy"></select></label>
+<main><div class="hi"><p id="msg" role="status">Inapakia…</p><select id="hy" aria-label="Mwaka"></select></div>
 <div class="quick"><a href="tuition.html">+ Mwanafunzi</a><a href="mahudhurio.html">Mahudhurio</a><a href="malipo.html" id="pay">Malipo</a></div>
 <h3>Muhtasari, Takwimu</h3><div id="cards"></div>
 <div class="item"><strong>Usajili mpya kwa jinsi</strong><p id="sum"></p><div id="bars"></div><small><span style="color:#2563eb">■</span> ME &nbsp;<span style="color:#d97706">■</span> KE</small></div>
@@ -109,7 +116,8 @@ let enrols = [], students = [], attendance = [], pays = [], costs = [], staff = 
 let owner = false, mode = "LEO", at = new Date();
 const year = () => Number($("hy").value) || now.getFullYear();
 
-const box = (t, v, s) => `<div class="item">${t}<b>${v}</b><small>${s}</small></div>`;
+const COLORS = { Wanafunzi: "#2563eb", Watumishi: "#7c3aed", Madarasa: "#0891b2", Mahudhurio: "#d97706", Mapato: "#16a34a", Matumizi: "#dc2626", Madeni: "#ea580c", Salio: "#0f766e" };
+const box = (t, v, s) => `<div class="item" style="--c:${COLORS[t]}">${t}<b>${v}</b><small>${s}</small></div>`;
 const esc = t => String(t ?? "").replace(/[&<>"]/g, c => "&#" + c.charCodeAt(0) + ";");
 const list = (title, href, rows) => `<div class="item"><div class="top"><strong>${title}</strong><a href="${href}">Ona yote</a></div>${
   rows.slice(0, 3).map(r => `<div class="row">${r.map(x => `<span>${esc(x)}</span>`).join("")}</div>`).join("") || "<small>Hakuna kwa sasa</small>"}</div>`;
