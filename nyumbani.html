@@ -20,12 +20,6 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 .check input{width:auto}
 .item{background:var(--card);border-left:5px solid #f2b134;border-radius:7px;padding:12px;margin-top:8px}
 [hidden]{display:none}
-header{position:relative;padding-right:64px}
-#me{position:absolute;top:8px;right:10px;width:36px;height:36px;margin:0;padding:0;border-radius:50%;background:#fff;color:#0f6b5c}
-#prof{position:fixed;inset:0;background:#0009;z-index:20;padding:16px;overflow:auto}
-#prof form{position:relative;max-width:380px;margin:40px auto;background:var(--card);border-radius:12px;padding:16px}
-#px{position:absolute;top:6px;right:6px;width:40px;margin:0;padding:6px}
-#toka{display:block;width:140px;margin:14px auto 0;background:#b3261e}
 #cards,#money{display:grid;grid-template-columns:1fr 1fr;gap:8px}.item b{display:block;font-size:22px}
 .quick,#modes,.nav{display:flex;gap:6px;align-items:center}.quick a,#modes button,.nav button{flex:1;margin-top:8px}.quick a{text-align:center;background:var(--main);color:#fff;border-radius:7px;padding:10px 2px;font-size:13px;text-decoration:none}
 #modes button{padding:8px 2px;font-size:13px}#modes .off{background:var(--card);color:var(--ink)}#when{flex:3;text-align:center;margin-top:8px;font-size:14px}
@@ -35,10 +29,12 @@ main{padding-top:4px}
 .hi{display:flex;justify-content:space-between;align-items:center;gap:8px}.hi p{margin:0;font-weight:600}.hi select{width:auto;padding:4px 8px}
 h3{margin:10px 0 2px;font-size:15px}
 #cards,#money{gap:6px}
-#cards .item,#money .item{margin-top:0;padding:6px 10px;font-size:13px;line-height:1.3;border-left:4px solid var(--c);border-bottom:4px solid var(--c)}
-#cards .item b,#money .item b{font-size:18px;color:inherit}
+#cards .item,#money .item{margin-top:0;padding:6px 10px;font-size:13px;line-height:1.3;text-align:center;border-left:4px solid var(--c);border-bottom:4px solid var(--c)}
+#cards .item b,#money .item b{font-size:20px;color:inherit;margin:2px 0}
+#cards small,#money small{display:block}
 .nav button{flex:0 0 36px;padding:2px;margin-top:6px}#when{flex:1;margin-top:6px}
 #modes{margin-bottom:0}#money{margin-top:6px}
+button:disabled{opacity:.4}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -50,7 +46,7 @@ h3{margin:10px 0 2px;font-size:15px}
 <main><div class="hi"><p id="msg" role="status">Inapakia taarifa…</p><select id="hy" aria-label="Mwaka"></select></div>
 <div class="quick"><a href="tuition.html">+ Mwanafunzi</a><a href="mahudhurio.html">Mahudhurio</a><a href="malipo.html" id="pay">Malipo</a></div>
 <h3>Muhtasari, Takwimu</h3><div id="cards"></div>
-<div class="item"><strong>Hali ya Usajili kwa Mwaka</strong><p id="sum"></p><div id="bars"></div><small><span style="color:#2563eb">■</span> ME &nbsp;<span style="color:#d97706">■</span> KE</small></div>
+<div class="item"><strong id="regTitle">Hali ya Usajili</strong><p id="sum"></p><div id="bars"></div><small><span style="color:#2563eb">■</span> ME &nbsp;<span style="color:#d97706">■</span> KE</small></div>
 <div id="fedha" hidden><h3>Muhtasari, Fedha</h3>
 <div id="modes"><button>LEO</button><button class="off">WIKI</button><button class="off">MWEZI</button><button class="off">MWAKA</button></div>
 <div class="nav"><button id="prev" aria-label="Nyuma">‹</button><span id="when"></span><button id="next" aria-label="Mbele">›</button></div>
@@ -60,7 +56,7 @@ h3{margin:10px 0 2px;font-size:15px}
 <script type="module">
 const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
 const { initializeApp } = await import(base + "app.js");
-const { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword } = await import(base + "auth.js");
+const { getAuth, onAuthStateChanged } = await import(base + "auth.js");
 const { initializeFirestore, persistentLocalCache, doc, getDoc, collection, onSnapshot, writeBatch, arrayUnion, query, where, getDocsFromServer, runTransaction, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
 
 const app = initializeApp({
@@ -74,50 +70,19 @@ const db = initializeFirestore(app, { localCache: persistentLocalCache() });
 const $ = id => document.getElementById(id);
 const now = new Date();
 const iso = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+const { hesabu } = await import("./ada.js");
 const MONTHS = ["Januari","Februari","Machi","Aprili","Mei","Juni","Julai","Agosti","Septemba","Oktoba","Novemba","Desemba"];
-const make = html => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
-function profile(user, me) {
-  const k = make(`<button type="button" id="me" aria-label="Profile"></button>`);
-  k.textContent = (me.jina || user.email || "?")[0].toUpperCase();
-  document.querySelector("header").append(k);
-  k.onclick = () => {
-    const box = make(`<div id="prof"><form><button type="button" id="px" aria-label="Funga">X</button>
-<strong></strong><div></div>
-<label>Nenosiri la sasa<input type="password" name="old" autocomplete="current-password" required></label>
-<label>Nenosiri jipya<input type="password" name="a" autocomplete="new-password" minlength="6" required></label>
-<label>Rudia jipya<input type="password" name="b" autocomplete="new-password" required></label>
-<p role="status"></p><button>Hifadhi</button><button type="button" id="toka">Toka</button></form></div>`);
-    const form = box.firstChild, status = form.querySelector("p");
-    form.querySelector("strong").textContent = me.jina || user.email;
-    form.querySelector("strong").nextElementSibling.textContent = me.roleId || "";
-    document.body.append(box);
-    box.querySelector("#px").onclick = () => box.remove();
-    box.querySelector("#toka").onclick = async () => { await signOut(auth); location.replace("./"); };
-    form.onsubmit = async e => {
-      e.preventDefault();
-      const { old, a, b } = form.elements;
-      if (a.value !== b.value) return status.textContent = "Nenosiri jipya halifanani.";
-      if (!navigator.onLine) return status.textContent = "Kubadili nenosiri kunahitaji mtandao.";
-      try {
-        await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, old.value));
-        await updatePassword(user, a.value);
-        form.reset();
-        status.textContent = "Nenosiri limebadilishwa.";
-      } catch (err) {
-        status.textContent = /credential|password/.test(err.code) ? "Nenosiri la sasa si sahihi." : "Imeshindikana: " + err.code;
-      }
-    };
-  };
-}
-
 const fmt = n => Math.round(n).toLocaleString("en-US");
 const ymd = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
 let enrols = [], students = [], attendance = [], pays = [], costs = [], staff = null, classes = [], table = [];
 let owner = false, mode = "LEO", at = new Date();
+// thamani "0" = Yote
+const isAll = () => $("hy").value === "0";
 const year = () => Number($("hy").value) || now.getFullYear();
 
 const COLORS = { Wanafunzi: "#2563eb", Watumishi: "#7c3aed", Madarasa: "#0891b2", Mahudhurio: "#d97706", Mapato: "#16a34a", Matumizi: "#dc2626", Madeni: "#ea580c", Salio: "#0f766e" };
-const box = (t, v, s) => `<div class="item" style="--c:${COLORS[t]}">${t}<b>${v}</b><small>${s}</small></div>`;
+const ICONS = { Wanafunzi: "🎓", Watumishi: "👥", Madarasa: "🏫", Mahudhurio: "✅", Mapato: "💰", Matumizi: "💸", Madeni: "⚠️", Salio: "🏦" };
+const box = (t, v, s) => `<div class="item" style="--c:${COLORS[t]}"><span>${ICONS[t]} ${t}</span><b>${v}</b><small>${s}</small></div>`;
 const esc = t => String(t ?? "").replace(/[&<>"]/g, c => "&#" + c.charCodeAt(0) + ";");
 const list = (title, href, rows) => `<div class="item"><div class="top"><strong>${title}</strong><a href="${href}">Ona yote</a></div>${
   rows.slice(0, 3).map(r => `<div class="row">${r.map(x => `<span>${esc(x)}</span>`).join("")}</div>`).join("") || "<small>Hakuna kwa sasa</small>"}</div>`;
@@ -134,17 +99,23 @@ const nice = d => d.split("-").reverse().join("/");
 const total = (rows, from, to) => rows.filter(p => p.hali === "SAWA" && p.tarehe >= from && p.tarehe <= to).reduce((s, p) => s + Number(p.kiasi || 0), 0);
 
 function draw() {
-  const y = year(), mine = enrols.filter(e => Number(e.mwakaWaMasomo) === y), active = mine.filter(e => e.hali === "ACTIVE");
+  const all = isAll(), y = year(), label = all ? "Miaka yote" : "Mwaka " + y;
+  const ofYear = enrols.filter(e => Number(e.mwakaWaMasomo) === y);
+  const mine = all ? enrols : ofYear;
+  const active = ofYear.filter(e => e.hali === "ACTIVE");
   const today = attendance.filter(a => a.tarehe === iso).flatMap(a => Object.values(a.hali));
   const here = today.filter(h => h === "YUPO" || h === "AMECHELEWA").length;
-  $("cards").innerHTML = box("Wanafunzi", active.length, "Active " + y) +
+  $("cards").innerHTML = box("Wanafunzi", all ? new Set(enrols.map(e => e.studentId)).size : active.length, all ? label : "Active " + y) +
     box("Watumishi", staff ? staff.filter(s => s.hali === "ACTIVE" && (s.maeneo || []).includes("TUITION")).length : "—", "Tuition") +
-    box("Madarasa", classes.filter(c => c.status === "active").length, "Yaliyo wazi") +
+    box("Madarasa", new Set(mine.map(e => e.darasa).filter(Boolean)).size, label) +
     box("Mahudhurio", today.length ? here + "/" + today.length : "—", today.length ? "Leo: " + Math.round(here / today.length * 100) + "%" : "Leo bado");
 
   // usajili mpya kwa jinsi
   const sex = new Map(students.map(s => [s.id, s.jinsi]));
-  const fresh = mine.filter(e => !enrols.some(o => o.studentId === e.studentId && o.mwakaWaMasomo < e.mwakaWaMasomo));
+  const first = new Map();
+  [...enrols].sort((a, b) => a.mwakaWaMasomo - b.mwakaWaMasomo).forEach(e => { if (!first.has(e.studentId)) first.set(e.studentId, e); });
+  const reg = all ? [...first.values()] : ofYear;
+  const fresh = ofYear.filter(e => Number(first.get(e.studentId)?.mwakaWaMasomo) === y).length;
   const month = e => {
     const old = String(e.tareheYaUsajiliAwali || "");
     if (!old) return e.tareheYaUsajili?.toDate?.().getMonth() ?? now.getMonth();
@@ -152,9 +123,10 @@ function draw() {
     return m ? m[1] - 1 : -1;
   };
   const count = (rows, j) => rows.filter(e => sex.get(e.studentId) === j).length;
-  const data = [...Array(12)].map((_, i) => ["ME", "KE"].map(j => count(fresh.filter(e => month(e) === i), j)));
+  const data = [...Array(12)].map((_, i) => ["ME", "KE"].map(j => count(reg.filter(e => month(e) === i), j)));
   const max = Math.max(1, ...data.flat());
-  $("sum").textContent = `Jumla ${fresh.length} · ME ${count(fresh, "ME")} · KE ${count(fresh, "KE")}`;
+  if ($("regTitle")) $("regTitle").textContent = "Hali ya Usajili, " + label;
+  $("sum").textContent = `Jumla ${reg.length} · ME ${count(reg, "ME")} · KE ${count(reg, "KE")}` + (all ? "" : ` · Wapya ${fresh}`);
   $("bars").innerHTML = data.map((d, i) => `<div><div class="col">${d.map(n => `<i style="height:${n / max * 90}px"></i>`).join("")}</div>${"JFMAMJJASOND"[i]}</div>`).join("");
 
   const day = ["JUMAPILI", "JUMATATU", "JUMANNE", "JUMATANO", "ALHAMISI", "IJUMAA", "JUMAMOSI"][now.getDay()];
@@ -164,30 +136,27 @@ function draw() {
 
   $("fedha").hidden = $("pay").hidden = !owner;
   if (owner) {
-    const [from, to] = range();
-    $("when").textContent = from === to ? nice(from) : nice(from) + " – " + nice(to);
-    const m = MONTHS[now.getMonth()];
-    const owing = active.map(e => {
-      const plan = e.mpangoWaMalipo || "MWEZI";
-      if (!e.ada || plan === "MUHULA") return null;
-      const paid = pays.filter(p => p.enrollmentId === e.id && p.aina === "ADA" && p.hali === "SAWA" && (plan === "MWAKA" || p.kipindi === m))
-        .reduce((s, p) => s + Number(p.kiasi || 0), 0);
-      const s = students.find(x => x.id === e.studentId) || {};
-      return paid < e.ada ? { jina: (s.jinaLaKwanza || "") + " " + (s.jinaLaMwisho || ""), darasa: e.darasa, deni: e.ada - paid } : null;
-    }).filter(Boolean).sort((a, b) => b.deni - a.deni);
-    const all = [y + "-01-01", y + "-12-31"];
-    $("money").innerHTML = box("Mapato", fmt(total(pays, from, to)), "Kipindi hiki") +
-      box("Matumizi", fmt(total(costs, from, to)), "Kipindi hiki") +
-      box("Madeni", fmt(owing.reduce((s, x) => s + x.deni, 0)), "Ya sasa, bila MUHULA") +
-      box("Salio", fmt(total(pays, ...all) - total(costs, ...all)), "Mwaka " + y);
+    document.querySelectorAll("#modes button, #prev, #next").forEach(b => b.disabled = all);
+    const [from, to] = all ? ["0000-00-00", "9999-99-99"] : range();
+    $("when").textContent = all ? "Jumla ya miaka yote" : from === to ? nice(from) : nice(from) + " – " + nice(to);
+    const owing = hesabu(enrols, pays).filter(x => x.deni > 0).map(x => {
+      const s = students.find(v => v.id === x.studentId) || {};
+      return { jina: (s.jinaLaKwanza || "") + " " + (s.jinaLaMwisho || ""), darasa: x.e.darasa, deni: x.deni };
+    }).sort((a, b) => b.deni - a.deni);
+    const span = all ? [from, to] : [y + "-01-01", y + "-12-31"];
+    const period = all ? "Miaka yote" : "Kipindi hiki";
+    $("money").innerHTML = box("Mapato", fmt(total(pays, from, to)), period) +
+      box("Matumizi", fmt(total(costs, from, to)), period) +
+      box("Madeni", fmt(owing.reduce((s, x) => s + x.deni, 0)), "Ya sasa") +
+      box("Salio", fmt(total(pays, ...span) - total(costs, ...span)), label);
     lists = list("Wanaodaiwa", "malipo.html", owing.map(x => [x.jina, x.darasa, fmt(x.deni)])) +
-      list("Malipo ya karibuni", "malipo.html", pays.filter(p => p.hali === "SAWA" && String(p.tarehe).startsWith(y)).sort((a, b) => b.tarehe.localeCompare(a.tarehe)).map(p => [p.jina, nice(p.tarehe), fmt(p.kiasi)])) + lists;
+      list("Malipo ya karibuni", "malipo.html", pays.filter(p => p.hali === "SAWA" && (all || String(p.tarehe).startsWith(y))).sort((a, b) => b.tarehe.localeCompare(a.tarehe)).map(p => [p.jina, nice(p.tarehe), fmt(p.kiasi)])) + lists;
   }
   $("lists").innerHTML = lists;
 }
 
 function shift(step) {
-  if (mode === "MWAKA") return;
+  if (mode === "MWAKA" || isAll()) return;
   const next = new Date(at);
   if (mode === "MWEZI") next.setMonth(next.getMonth() + step, 1);
   else next.setDate(next.getDate() + step * (mode === "WIKI" ? 7 : 1));
@@ -208,12 +177,11 @@ onAuthStateChanged(auth, async user => {
     const me = (await getDoc(doc(db, "users", user.uid))).data();
     owner = me.roleId === "OWNER";
     $("msg").textContent = "Karibu, " + (me.jina || user.email);
-    profile(user, me);
     const listen = (name, use) => onSnapshot(collection(db, name), s => {
       use(s.docs.map(x => ({ id: x.id, ...x.data() })));
-      const years = [...new Set([now.getFullYear(), ...enrols.map(e => Number(e.mwakaWaMasomo))])].sort();
-      const chosen = year();
-      $("hy").replaceChildren(...years.map(v => new Option(v, v)));
+      const years = [...new Set([now.getFullYear(), ...enrols.map(e => Number(e.mwakaWaMasomo)).filter(Boolean)])].sort();
+      const chosen = $("hy").value || String(now.getFullYear());
+      $("hy").replaceChildren(new Option("Yote", "0"), ...years.map(v => new Option(v, v)));
       $("hy").value = chosen;
       draw();
     }, err => console.warn(name, err.code));
