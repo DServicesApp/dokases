@@ -11,8 +11,8 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
 header{background:var(--main);color:#fff;padding:16px;border-bottom:5px solid #f2b134}
 header a{color:#fff}
-main{max-width:560px;margin:auto;padding:16px}
-nav{display:flex;flex-wrap:wrap;gap:6px}nav button{flex:1 1 30%;width:auto}
+main{max-width:560px;margin:auto;padding:4px 16px 16px}
+#msg{margin:4px 0}#msg:empty{display:none}
 label{display:block;margin-top:10px}
 input,select,textarea,button{width:100%;padding:11px;font:inherit;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
@@ -26,6 +26,14 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 fieldset{border:1px solid var(--line);border-radius:7px;margin:12px 0 0;min-width:0}
 header nav button{flex:0 0 auto;white-space:nowrap;margin:0;padding:8px 12px}
 .pair{display:flex;gap:8px;margin-top:8px}.pair>*{flex:1 1 0;width:0;min-width:0;height:48px;margin:0}
+.hi{display:flex;gap:6px;align-items:center}.hi strong{flex:1;min-width:0}.hi select{width:auto;padding:4px}
+#cards{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
+.box{background:var(--card);border-radius:8px;border-bottom:4px solid var(--c);padding:6px 2px;text-align:center;font-size:10px;min-width:0}
+.box b{display:block;font-size:16px}
+.pies{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.pies>div{background:var(--card);border-radius:8px;padding:8px;text-align:center;font-size:12px}
+.pie{width:90px;height:90px;border-radius:50%;margin:6px auto}
+.row{display:flex;justify-content:space-between;gap:8px}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -35,15 +43,20 @@ header nav button{flex:0 0 auto;white-space:nowrap;margin:0;padding:8px 12px}
 <body>
 <header style="text-align:center">
   <a href="./" style="display:block;font-weight:700;text-decoration:none">‹ USAIDIZI - USAIDIZI</a>
-  <nav style="flex-wrap:nowrap;overflow-x:auto;margin-top:8px">
+  <nav style="display:flex;gap:6px;overflow-x:auto;margin-top:8px">
     <button data-t="home">Nyumbani</button><button data-t="maombi">Maombi</button><button data-t="watoa">Watoa huduma</button><button data-t="fedha">Fedha</button>
   </nav>
 </header>
 <main>
 <p id="msg" role="status">Inapakia…</p>
 <div id="app" hidden>
-  <label id="yearBox">Mwaka<input id="year" type="number"></label>
-  <div id="stats"></div>
+  <div id="home">
+    <div class="hi"><strong id="hello" class="cut"></strong><select id="month" aria-label="Mwezi"></select><select id="year" aria-label="Mwaka"></select></div>
+    <div id="cards"></div>
+    <div class="pies"><div id="pie1"></div><div id="pie2"></div></div>
+    <div class="pair"><button type="button" data-s="oda">Oda</button><button type="button" data-s="malipo">Malipo</button></div>
+    <div id="recent"></div>
+  </div>
   <div id="list" hidden>
     <input id="q" type="search" placeholder="Tafuta...">
     <div class="pair">
@@ -94,10 +107,10 @@ const debt = r => Math.max(0, Number(r.gharama || 0) - sum(r.malipo));
 const payState = (price, paid) => !price ? "—" : paid <= 0 ? "HAJALIPA" : paid < price ? "AMELIPA SEHEMU" : "AMELIPA YOTE";
 const provName = v => String(v || "").replace(/ \((Uratibu|Usimamizi|Ubunifu|Stationary)[^)]*\)$/, "");
 const day = d => String(d || "").split("-").reverse().slice(0, 2).join("/");
-let openId = null, msgId = null, showAll = false, pays = [], costs = [];
+let openId = null, msgId = null, showAll = false, pays = [], costs = [], view = "oda", allRecent = false;
 // hali za zamani zinasomwa kwa majina mapya
 const OLD = { INASUBIRI: "INAYOENDELEA", INAENDELEA: "INAYOENDELEA", IMEUNGANISHWA: "INAYOENDELEA", IMEPOKELEWA: "IMEKAMILIKA" };
-const shown = h => h === "INAYOENDELEA" ? "INAYOENDELEA (inashughulikiwa)" : h;
+const COLOR = { "ODA MPYA": "#2563eb", INAYOENDELEA: "#d97706", IMEKAMILIKA: "#16a34a" };
 const line = {
   maombi: r => [r.namba, r.tarehe, r.mteja, r.simu, r.aina, r.hali, provName(r.mtoa), r.eneo, r.maelezo].join(" "),
   watoa: r => [r.jina, r.aina.join(" "), r.eneo, r.maelezo, r.simu, r.hali].join(" "),
@@ -121,7 +134,7 @@ function openForm(r) {
   const form = $("f");
   form.replaceChildren(...SCHEMA[tab].map(([name, label, type, required]) => {
     if (type === "multi") return ticks(name, label, r?.[name] || []);
-    const values = typeof type === "function" ? type() : Array.isArray(type) ? type : null;
+    const values = Array.isArray(type) ? type : null;
     const input = el(values ? "select" : type === "area" ? "textarea" : "input");
     if (values) input.append(...(required ? [] : [new Option("—", "")]), ...values.map(v => new Option(v)));
     else if (type !== "area") input.type = type;
@@ -255,7 +268,7 @@ $("f").onsubmit = async ev => {
 function messages(r) {
   const provider = data.watoa.find(w => w.jina === provName(r.mtoa));
   const head = "DOKASES\nUSAIDIZI\n";
-  const DONE = ["IMEKAMILIKA", "IMEPOKELEWA"].includes(r.hali);
+  const DONE = r.hali === "IMEKAMILIKA";
   const kazi = [r.aina, (r.maelezo || "").trim()].filter(Boolean).join(": ");
   const forClient = DONE
     ? ["USAIDIZI", `Ndugu mteja ${r.mteja},`, `Kazi ya ${kazi} imekamilika.`, r.gharama ? `Gharama ya huduma: ${money(r.gharama)}` : "", "Asante.", "Karibu tena."].filter(Boolean).join("\n")
@@ -277,24 +290,75 @@ function sendBox(title, phone, text) {
   return box;
 }
 
+// Nyumbani
+const compact = n => Math.abs(n) >= 1e6 ? +(n / 1e6).toFixed(2) + "M" : Math.abs(n) >= 1e4 ? +(n / 1e3).toFixed(1) + "K" : n.toLocaleString("en-US");
+const received = () => data.maombi.flatMap(r => (r.malipo || []).map(p => ({ ...p, mteja: r.mteja, namba: r.namba, id: r.id })));
+const spent = () => [...data.maombi.flatMap(r => r.matumizi || []), ...data.fedha.filter(x => x.aina === "MATUMIZI" && x.hali !== "IMEFUTWA")];
+const starts = (list, prefix) => list.filter(x => String(x.tarehe).startsWith(prefix));
+function pie(box, title, parts) {
+  const total = parts.reduce((t, p) => t + p[1], 0);
+  let at = 0;
+  const slices = parts.map(([, v, c]) => `${c} ${at}% ${at += total ? v / total * 100 : 0}%`);
+  const circle = el("div", "", "pie");
+  circle.style.background = total ? `conic-gradient(${slices.join(",")})` : "var(--line)";
+  box.replaceChildren(el("strong", title), circle, ...parts.map(([label, v, c]) => {
+    const row = el("div", `● ${label} ${total ? Math.round(v / total * 100) : 0}%`);
+    row.style.color = c;
+    return row;
+  }));
+}
+function home() {
+  const y = $("year").value;
+  $("month").disabled = !y;
+  if (!y) $("month").value = "";
+  const m = $("month").value;
+  const inPeriod = list => list.filter(x => (!y || String(x.tarehe).startsWith(y)) && (!m || String(x.tarehe).slice(5, 7) === m));
+  const orders = inPeriod(data.maombi);
+  const count = (list, h) => list.filter(x => x.hali === h).length;
+  const inc = sum(inPeriod(received())), out = sum(inPeriod(spent()));
+  $("cards").replaceChildren(...[["Zote", orders.length, "#7c3aed"], ["Mpya", count(orders, "ODA MPYA"), "#2563eb"],
+    ["Zinaendelea", count(orders, "INAYOENDELEA"), "#d97706"], ["Zimekamilika", count(orders, "IMEKAMILIKA"), "#16a34a"],
+    ["Mapato", compact(inc), "#16a34a"], ["Matumizi", compact(out), "#dc2626"],
+    ["Tunadai", compact(orders.reduce((t, x) => t + debt(x), 0)), "#ea580c"], ["Salio", compact(inc - out), "#0f766e"]]
+    .map(([label, value, color]) => {
+      const box = el("div", label, "box");
+      box.style.setProperty("--c", color);
+      box.append(el("b", value));
+      return box;
+    }));
+
+  // pie zinafuata mwaka tu
+  const yearly = starts(data.maombi, y);
+  pie($("pie1"), "Oda", [["Mpya", count(yearly, "ODA MPYA"), COLOR["ODA MPYA"]], ["Zinaendelea", count(yearly, "INAYOENDELEA"), COLOR.INAYOENDELEA], ["Kamili", count(yearly, "IMEKAMILIKA"), COLOR.IMEKAMILIKA]]);
+  pie($("pie2"), "Fedha", [["Mapato", sum(starts(received(), y)), "#16a34a"], ["Matumizi", sum(starts(spent(), y)), "#dc2626"]]);
+
+  // orodha hazifuati mwezi wala mwaka
+  const list = (view === "oda" ? [...data.maombi] : received())
+    .sort((a, b) => String(b.tarehe).localeCompare(String(a.tarehe)) || String(b.namba).localeCompare(String(a.namba)));
+  const rows = list.slice(0, allRecent ? list.length : 3).map(r => {
+    const item = el("div", "", "item"), top = el("div", "", "row"), bottom = el("small", "");
+    top.append(el("span", r.mteja, "cut"), el("strong", view === "oda" ? r.hali : money(r.kiasi)));
+    if (view === "oda") top.lastChild.style.cssText = "font-size:11px;white-space:nowrap;color:" + (COLOR[r.hali] || "inherit");
+    bottom.textContent = `${r.namba} · ${day(r.tarehe)}${view === "oda" ? " · " + r.aina : ""}`;
+    item.append(top, bottom);
+    item.onclick = () => { show("maombi"); $("q").value = r.namba; openId = r.id; draw(); };
+    return item;
+  });
+  if (list.length > 3) rows.push(Object.assign(el("button", allRecent ? "Fupisha" : `Zote… (${list.length})`, "more"), { type: "button", onclick: () => { allRecent = !allRecent; draw(); } }));
+  $("recent").replaceChildren(...(rows.length ? rows : [el("p", "Hakuna rekodi")]));
+  document.querySelectorAll("[data-s]").forEach(b => b.style.background = b.dataset.s === view ? "#b26a00" : "");
+}
+function years() {
+  const chosen = $("year").value;
+  const list = [...new Set([String(new Date().getFullYear()), ...[...data.maombi, ...data.fedha].map(x => String(x.tarehe || "").slice(0, 4)).filter(Boolean)])].sort();
+  $("year").replaceChildren(new Option("Yote", ""), ...list.map(v => new Option(v)));
+  $("year").value = chosen;
+}
+
 function draw() {
-  const year = $("year").value;
-  $("yearBox").hidden = $("stats").hidden = tab !== "home";
+  $("home").hidden = tab !== "home";
   $("list").hidden = tab === "home";
-  if (tab === "home") {
-    const m = data.maombi.filter(x => x.tarehe.startsWith(year));
-    const orderMoney = key => data.maombi.flatMap(x => x[key] || []);
-    const inYear = a => a.filter(x => String(x.tarehe).startsWith(year));
-    const other = data.fedha.filter(x => x.aina === "MATUMIZI" && x.hali !== "IMEFUTWA");
-    const inc = sum(inYear(orderMoney("malipo"))), out = sum(inYear([...orderMoney("matumizi"), ...other]));
-    const done = m.filter(x => ["IMEKAMILIKA", "IMEPOKELEWA"].includes(x.hali)).length;
-    $("stats").replaceChildren(...[["Maombi yote", m.length], ["Oda mpya", m.filter(x => x.hali === "ODA MPYA").length],
-      ["Zinazoendelea", m.filter(x => x.hali === "INAYOENDELEA").length], ["Zilizokamilika", `${done} (${m.length ? Math.round(done / m.length * 100) : 0}%)`],
-      ["Mapato", money(inc)], ["Matumizi", money(out)], ["Salio", money(inc - out)],
-      ["Tunaodai (miaka yote)", money(data.maombi.reduce((t, x) => t + debt(x), 0))]]
-      .map(([a, b]) => el("div", `${a}: ${b}`, "item")));
-    return;
-  }
+  if (tab === "home") return home();
   const q = $("q").value.trim().toLowerCase();
   const found = data[tab].filter(r => (tab !== "fedha" || (r.aina === "MATUMIZI" && r.hali !== "IMEFUTWA"))
       && (tab === "fedha" || !$("st").value || r.hali === $("st").value) && line[tab](r).toLowerCase().includes(q))
@@ -321,7 +385,7 @@ function card(r) {
   }
   const acts = [["Hariri", () => openForm(r)], ["Futa", () => {
     if (!confirm("Futa kabisa? Hairudi.")) return;
-    if (tab === "fedha") updateDoc(doc(db, name, r.id), { hali: "IMEFUTWA", sababu: "Imefutwa", updatedBy: uid, updatedAt: serverTimestamp() }).catch(fail);
+    if (tab === "fedha") return updateDoc(doc(db, name, r.id), { hali: "IMEFUTWA", sababu: "Imefutwa", updatedBy: uid, updatedAt: serverTimestamp() }).catch(fail);
     deleteDoc(doc(db, name, r.id)).catch(fail);
   }]];
   if (tab === "maombi") acts.push(["Ujumbe", () => { msgId = msgId === r.id ? null : r.id; draw(); }]);
@@ -348,9 +412,12 @@ function show(t) {
   draw();
 }
 document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => show(b.dataset.t));
+document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { view = b.dataset.s; allRecent = false; draw(); });
 $("new").onclick = () => openForm(null);
-$("q").oninput = $("st").onchange = $("year").onchange = draw;
-$("year").value = new Date().getFullYear();
+$("q").oninput = $("st").onchange = $("year").onchange = $("month").onchange = draw;
+$("month").replaceChildren(new Option("Yote", ""), ..."Jan Feb Mac Apr Mei Jun Jul Ago Sep Okt Nov Des".split(" ").map((n, i) => new Option(n, String(i + 1).padStart(2, "0"))));
+$("month").value = today().slice(5, 7);
+$("year").replaceChildren(new Option(today().slice(0, 4)));
 
 onAuthStateChanged(auth, async user => {
   if (!user) return location.replace("./");
@@ -359,11 +426,17 @@ onAuthStateChanged(auth, async user => {
     const me = (await getDoc(doc(db, "users", uid))).data();
     if (me.roleId !== "OWNER") return say("Usaidizi kwa sasa ni kwa mmiliki tu.");
     myName = me.jina || user.email;
+    const names = myName.trim().split(/\s+/);
+    $("hello").textContent = "Karibu, " + (names.length > 1 ? names[0] + " " + names.at(-1) : names[0]);
     $("app").hidden = false;
     show("home");
-    for (const key in COL) onSnapshot(collection(db, COL[key]), s => { data[key] = s.docs.map(x => ({ id: x.id, ...x.data() }));
+    for (const key in COL) onSnapshot(collection(db, COL[key]), s => {
+      data[key] = s.docs.map(x => ({ id: x.id, ...x.data() }));
       if (key === "watoa") data[key].forEach(w => { w.maelezo ??= w.huduma || ""; w.aina = [].concat(w.aina || []); });
-      if (key === "maombi") data[key].forEach(m => m.hali = OLD[m.hali] || m.hali); draw(); }, fail);
+      if (key === "maombi") data[key].forEach(m => m.hali = OLD[m.hali] || m.hali);
+      years();
+      draw();
+    }, fail);
   } catch (err) { fail(err); }
 });
 </script>
