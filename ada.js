@@ -1,10 +1,20 @@
-// Hesabu ya ada: kuanzia tarehe ya kwanza ya usajili, kwa wanafunzi ACTIVE tu
-const startOf = e => {
-  const s = String(e.tareheYaUsajiliAwali || "");
+// Kusoma tarehe: 2018-01-16, 16/01/2018 au 16 Jan 2018
+const MIEZI = { jan: 0, feb: 1, mar: 2, mac: 2, apr: 3, may: 4, mei: 4, jun: 5, jul: 6, aug: 7, ago: 7, sep: 8, oct: 9, okt: 9, nov: 10, dec: 11, des: 11 };
+export function somaTarehe(text) {
+  const s = String(text || "").trim();
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return new Date(m[1], m[2] - 1, m[3]);
   m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
   if (m) return new Date(m[3], m[2] - 1, m[1]);
+  m = s.match(/^(\d{1,2})[\s\/.-]+([a-z]{3,})[\s\/.,-]+(\d{4})/i);
+  const mwezi = m && MIEZI[m[2].slice(0, 3).toLowerCase()];
+  return m && mwezi !== undefined ? new Date(m[3], mwezi, m[1]) : null;
+}
+
+// Hesabu ya ada: kuanzia tarehe ya kwanza ya usajili, kwa wanafunzi ACTIVE tu
+const startOf = e => {
+  const old = somaTarehe(e.tareheYaUsajiliAwali);
+  if (old) return old;
   const d = e.tareheYaUsajili?.toDate?.() || new Date();
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 };
