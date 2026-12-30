@@ -11,30 +11,24 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
 header{background:var(--main);color:#fff;padding:16px;border-bottom:5px solid #f2b134}
 header a{color:#fff}
-main{max-width:560px;margin:auto;padding:16px}
-nav{display:flex;flex-wrap:wrap;gap:6px}nav button{flex:1 1 30%;width:auto}
-label{display:block;margin-top:10px}
-input,select,textarea,button{width:100%;padding:11px;font:inherit;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+main{max-width:560px;margin:auto;padding:4px 16px 16px}
+select,button{width:100%;padding:11px;font:inherit;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
-.check{display:flex;gap:10px;align-items:center}
-.check input{width:auto}
+button:disabled{opacity:.4}
 .item{background:var(--card);border-left:5px solid #f2b134;border-radius:7px;padding:12px;margin-top:8px}
 [hidden]{display:none}
-#cards,#money{display:grid;grid-template-columns:1fr 1fr;gap:8px}.item b{display:block;font-size:22px}
-.quick,#modes,.nav{display:flex;gap:6px;align-items:center}.quick a,#modes button,.nav button{flex:1;margin-top:8px}.quick a{text-align:center;background:var(--main);color:#fff;border-radius:7px;padding:10px 2px;font-size:13px;text-decoration:none}
-#modes button{padding:8px 2px;font-size:13px}#modes .off{background:var(--card);color:var(--ink)}#when{flex:3;text-align:center;margin-top:8px;font-size:14px}
-#bars{display:flex;justify-content:space-between;text-align:center;font-size:11px}.col{height:90px;display:flex;align-items:flex-end}.col i{width:8px;margin:0 1px;background:#2563eb}.col i+i{background:#d97706}
-.top,.row{display:flex;justify-content:space-between;gap:8px}.row{font-size:13px;padding:6px 0;border-top:1px solid var(--line)}.top a{color:inherit}
-main{padding-top:4px}
 .hi{display:flex;justify-content:space-between;align-items:center;gap:8px}.hi p{margin:0;font-weight:600}.hi select{width:auto;padding:4px 8px}
 h3{margin:10px 0 2px;font-size:15px}
-#cards,#money{gap:6px}
-#cards .item,#money .item{margin-top:0;padding:6px 10px;font-size:13px;line-height:1.3;text-align:center;border-left:4px solid var(--c);border-bottom:4px solid var(--c)}
-#cards .item b,#money .item b{font-size:20px;color:inherit;margin:2px 0}
-#cards small,#money small{display:block}
-.nav button{flex:0 0 36px;padding:2px;margin-top:6px}#when{flex:1;margin-top:6px}
-#modes{margin-bottom:0}#money{margin-top:6px}
-button:disabled{opacity:.4}
+#cards,#money{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.box{background:var(--card);border-radius:8px;border-bottom:4px solid var(--c);padding:6px 2px;text-align:center;font-size:10px;min-width:0}
+.box b{display:block;font-size:16px}
+.quick,#modes,.nav{display:flex;gap:6px;align-items:center}
+.quick a{flex:1;margin-top:8px;text-align:center;background:var(--main);color:#fff;border-radius:7px;padding:10px 2px;font-size:13px;text-decoration:none}
+#modes button{flex:1;margin-top:8px;padding:8px 2px;font-size:13px}#modes .off{background:var(--card);color:var(--ink)}
+.nav button{flex:0 0 36px;padding:2px;margin-top:6px}#when{flex:1;margin-top:6px;text-align:center;font-size:14px}
+#money{margin-top:6px}
+#bars{display:flex;justify-content:space-between;text-align:center;font-size:11px}.col{height:90px;display:flex;align-items:flex-end}.col i{width:8px;margin:0 1px;background:#2563eb}.col i+i{background:#d97706}
+.top,.row{display:flex;justify-content:space-between;gap:8px}.row{font-size:13px;padding:6px 0;border-top:1px solid var(--line)}.top a{color:inherit}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -57,7 +51,8 @@ button:disabled{opacity:.4}
 const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
 const { initializeApp } = await import(base + "app.js");
 const { getAuth, onAuthStateChanged } = await import(base + "auth.js");
-const { initializeFirestore, persistentLocalCache, doc, getDoc, collection, onSnapshot, writeBatch, arrayUnion, query, where, getDocsFromServer, runTransaction, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
+const { initializeFirestore, persistentLocalCache, doc, getDoc, collection, onSnapshot } = await import(base + "firestore.js");
+const { hesabu } = await import("./ada.js");
 
 const app = initializeApp({
   apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
@@ -69,12 +64,11 @@ const auth = getAuth(app);
 const db = initializeFirestore(app, { localCache: persistentLocalCache() });
 const $ = id => document.getElementById(id);
 const now = new Date();
-const iso = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
-const { hesabu } = await import("./ada.js");
-const MONTHS = ["Januari","Februari","Machi","Aprili","Mei","Juni","Julai","Agosti","Septemba","Oktoba","Novemba","Desemba"];
-const fmt = n => Math.round(n).toLocaleString("en-US");
 const ymd = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
-let enrols = [], students = [], attendance = [], pays = [], costs = [], staff = null, classes = [], table = [];
+const iso = ymd(now);
+const fmt = n => Math.round(n).toLocaleString("en-US");
+const compact = n => Math.abs(n) >= 1e6 ? +(n / 1e6).toFixed(2) + "M" : Math.abs(n) >= 1e4 ? +(n / 1e3).toFixed(1) + "K" : fmt(n);
+let enrols = [], students = [], attendance = [], pays = [], costs = [], staff = null, table = [];
 let owner = false, mode = "LEO", at = new Date();
 // thamani "0" = Yote
 const isAll = () => $("hy").value === "0";
@@ -82,7 +76,7 @@ const year = () => Number($("hy").value) || now.getFullYear();
 
 const COLORS = { Wanafunzi: "#2563eb", Watumishi: "#7c3aed", Madarasa: "#0891b2", Mahudhurio: "#d97706", Mapato: "#16a34a", Matumizi: "#dc2626", Madeni: "#ea580c", Salio: "#0f766e" };
 const ICONS = { Wanafunzi: "🎓", Watumishi: "👥", Madarasa: "🏫", Mahudhurio: "✅", Mapato: "💰", Matumizi: "💸", Madeni: "⚠️", Salio: "🏦" };
-const box = (t, v, s) => `<div class="item" style="--c:${COLORS[t]}"><span>${ICONS[t]} ${t}</span><b>${v}</b><small>${s}</small></div>`;
+const box = (t, v) => `<div class="box" style="--c:${COLORS[t]}"><span>${ICONS[t]} ${t}</span><b>${v}</b></div>`;
 const esc = t => String(t ?? "").replace(/[&<>"]/g, c => "&#" + c.charCodeAt(0) + ";");
 const list = (title, href, rows) => `<div class="item"><div class="top"><strong>${title}</strong><a href="${href}">Ona yote</a></div>${
   rows.slice(0, 3).map(r => `<div class="row">${r.map(x => `<span>${esc(x)}</span>`).join("")}</div>`).join("") || "<small>Hakuna kwa sasa</small>"}</div>`;
@@ -105,10 +99,10 @@ function draw() {
   const active = ofYear.filter(e => e.hali === "ACTIVE");
   const today = attendance.filter(a => a.tarehe === iso).flatMap(a => Object.values(a.hali));
   const here = today.filter(h => h === "YUPO" || h === "AMECHELEWA").length;
-  $("cards").innerHTML = box("Wanafunzi", all ? new Set(enrols.map(e => e.studentId)).size : active.length, all ? label : "Active " + y) +
-    box("Watumishi", staff ? staff.filter(s => s.hali === "ACTIVE" && (s.maeneo || []).includes("TUITION")).length : "—", "Tuition") +
-    box("Madarasa", new Set(mine.map(e => e.darasa).filter(Boolean)).size, label) +
-    box("Mahudhurio", today.length ? here + "/" + today.length : "—", today.length ? "Leo: " + Math.round(here / today.length * 100) + "%" : "Leo bado");
+  $("cards").innerHTML = box("Wanafunzi", all ? new Set(enrols.map(e => e.studentId)).size : active.length) +
+    box("Watumishi", staff ? staff.filter(s => s.hali === "ACTIVE" && (s.maeneo || []).includes("TUITION")).length : "—") +
+    box("Madarasa", new Set(mine.map(e => e.darasa).filter(Boolean)).size) +
+    box("Mahudhurio", today.length ? here + "/" + today.length : "—");
 
   // usajili mpya kwa jinsi
   const sex = new Map(students.map(s => [s.id, s.jinsi]));
@@ -125,7 +119,7 @@ function draw() {
   const count = (rows, j) => rows.filter(e => sex.get(e.studentId) === j).length;
   const data = [...Array(12)].map((_, i) => ["ME", "KE"].map(j => count(reg.filter(e => month(e) === i), j)));
   const max = Math.max(1, ...data.flat());
-  if ($("regTitle")) $("regTitle").textContent = "Hali ya Usajili, " + label;
+  $("regTitle").textContent = "Hali ya Usajili, " + label;
   $("sum").textContent = `Jumla ${reg.length} · ME ${count(reg, "ME")} · KE ${count(reg, "KE")}` + (all ? "" : ` · Wapya ${fresh}`);
   $("bars").innerHTML = data.map((d, i) => `<div><div class="col">${d.map(n => `<i style="height:${n / max * 90}px"></i>`).join("")}</div>${"JFMAMJJASOND"[i]}</div>`).join("");
 
@@ -144,11 +138,10 @@ function draw() {
       return { jina: (s.jinaLaKwanza || "") + " " + (s.jinaLaMwisho || ""), darasa: x.e.darasa, deni: x.deni };
     }).sort((a, b) => b.deni - a.deni);
     const span = all ? [from, to] : [y + "-01-01", y + "-12-31"];
-    const period = all ? "Miaka yote" : "Kipindi hiki";
-    $("money").innerHTML = box("Mapato", fmt(total(pays, from, to)), period) +
-      box("Matumizi", fmt(total(costs, from, to)), period) +
-      box("Madeni", fmt(owing.reduce((s, x) => s + x.deni, 0)), "Ya sasa") +
-      box("Salio", fmt(total(pays, ...span) - total(costs, ...span)), label);
+    $("money").innerHTML = box("Mapato", compact(total(pays, from, to))) +
+      box("Matumizi", compact(total(costs, from, to))) +
+      box("Madeni", compact(owing.reduce((s, x) => s + x.deni, 0))) +
+      box("Salio", compact(total(pays, ...span) - total(costs, ...span)));
     lists = list("Wanaodaiwa", "malipo.html", owing.map(x => [x.jina, x.darasa, fmt(x.deni)])) +
       list("Malipo ya karibuni", "malipo.html", pays.filter(p => p.hali === "SAWA" && (all || String(p.tarehe).startsWith(y))).sort((a, b) => b.tarehe.localeCompare(a.tarehe)).map(p => [p.jina, nice(p.tarehe), fmt(p.kiasi)])) + lists;
   }
@@ -188,7 +181,6 @@ onAuthStateChanged(auth, async user => {
     listen("enrollments", r => enrols = r);
     listen("students", r => students = r);
     listen("attendance", r => attendance = r);
-    listen("classes", r => classes = r);
     listen("staff", r => staff = r);
     listen("timetable", r => table = r);
     if (owner) { listen("payments", r => pays = r); listen("expenses", r => costs = r); }
