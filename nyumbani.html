@@ -121,6 +121,8 @@ function draw() {
   const max = Math.max(1, ...data.flat());
   $("regTitle").textContent = "Hali ya Usajili, " + label;
   $("sum").textContent = `Jumla ${reg.length} · ME ${count(reg, "ME")} · KE ${count(reg, "KE")}` + (all ? "" : ` · Wapya ${fresh}`);
+  const bad = reg.filter(e => !(month(e) >= 0 && month(e) < 12));
+  if (bad.length) $("sum").textContent += ` · Tarehe isiyosomeka ${bad.length}, mfano: ${bad[0].tareheYaUsajiliAwali}`;
   $("bars").innerHTML = data.map((d, i) => `<div><div class="col">${d.map(n => `<i style="height:${n / max * 90}px"></i>`).join("")}</div>${"JFMAMJJASOND"[i]}</div>`).join("");
 
   const day = ["JUMAPILI", "JUMATATU", "JUMANNE", "JUMATANO", "ALHAMISI", "IJUMAA", "JUMAMOSI"][now.getDay()];
