@@ -104,7 +104,7 @@ function draw() {
     box("Madarasa", new Set(mine.map(e => e.darasa).filter(Boolean)).size) +
     box("Mahudhurio", today.length ? here + "/" + today.length : "—");
 
-  // usajili mpya kwa jinsi
+  // hali ya usajili
   const sex = new Map(students.map(s => [s.id, s.jinsi]));
   const first = new Map();
   [...enrols].sort((a, b) => a.mwakaWaMasomo - b.mwakaWaMasomo).forEach(e => { if (!first.has(e.studentId)) first.set(e.studentId, e); });
@@ -129,7 +129,13 @@ function draw() {
 
   $("fedha").hidden = $("pay").hidden = !owner;
   if (owner) {
-    document.querySelectorAll("#modes button, #prev, #next").forEach(b => b.disabled = all);
+        const past = !all && y !== now.getFullYear();
+    if (past && (mode === "LEO" || mode === "WIKI")) mode = "MWEZI";
+    document.querySelectorAll("#modes button").forEach(b => {
+      b.disabled = all || (past && (b.textContent === "LEO" || b.textContent === "WIKI"));
+      b.classList.toggle("off", b.textContent !== mode);
+    });
+    $("prev").disabled = $("next").disabled = all;
     const [from, to] = all ? ["0000-00-00", "9999-99-99"] : range();
     $("when").textContent = all ? "Jumla ya miaka yote" : from === to ? nice(from) : nice(from) + " – " + nice(to);
     const owing = hesabu(enrols, pays).filter(x => x.deni > 0).map(x => {
