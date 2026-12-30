@@ -16,7 +16,7 @@ window.actionRow = function (buttons) {
 };
 
 // kipengele cha ukurasa uliopo
-window.NAV_MODULE = location.pathname.endsWith("usaidizi.html") ? "USAIDIZI"
+window.NAV_MODULE = location.pathname.includes("usaidizi") ? "USAIDIZI"
   : new URLSearchParams(location.search).get("eneo") || "TUITION";
 
 (function () {
