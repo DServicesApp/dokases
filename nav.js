@@ -105,13 +105,13 @@ header{position:relative;padding-right:64px}
   });
 })();
 
-// Arifa (🔔): zinahesabiwa kutoka data iliyopo, hazihifadhiwi
+// Taarifa (🔔): zinahesabiwa kutoka data iliyopo, hazihifadhiwi
 (async function () {
   const iso = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
   const nice = s => s.split("-").reverse().join("/");
 
   // kila kipengele: collections zake na namna ya kuhesabu taarifa
-  const ARIFA = {
+  const TAARIFA = {
     TUITION: async owner => {
       const { hesabu } = await import("./ada.js");
       return {
@@ -160,7 +160,7 @@ header{position:relative;padding-right:64px}
     })
   };
   const module = NAV_MODULE;
-  if (!ARIFA[module]) return;
+  if (!TAARIFA[module]) return;
 
   const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
   const { getApps, getApp } = await import(base + "app.js");
