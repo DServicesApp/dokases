@@ -209,7 +209,7 @@ header{position:relative;padding-right:64px}
       if (!perm.ona) return;
     }
     if (bell.isConnected) return;
-    const { cols, build } = await ARIFA[module](owner);
+    const { cols, build } = await TARIFA[module](owner);
     document.querySelector("header").append(bell);
     const data = {};
     for (const n of cols) onSnapshot(collection(db, n), s => {
