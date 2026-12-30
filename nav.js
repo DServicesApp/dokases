@@ -1,3 +1,4 @@
+// nav.js v3
 // mstari mmoja wa vitufe, katikati, rangi kwa maana
 window.actionRow = function (buttons) {
   const colors = { hariri: "#1f6fb2", futa: "#b3261e", kosa: "#b26a00", zima: "#b26a00", washa: "#1e7d3a", ujumbe: "#0f6b5c" };
@@ -46,69 +47,32 @@ window.NAV_MODULE = location.pathname.endsWith("usaidizi.html") ? "USAIDIZI"
   header.replaceChildren(title, menu);
 })();
 
-// Profile (K) ya huduma zote
+// Profile na Taarifa (🔔) za huduma zote
 (async function () {
   const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
   const { getApps, getApp } = await import(base + "app.js");
   const { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword } = await import(base + "auth.js");
-  const { getFirestore, doc, getDoc } = await import(base + "firestore.js");
+  const { getFirestore, doc, getDoc, collection, onSnapshot } = await import(base + "firestore.js");
   while (!getApps().length) await new Promise(r => setTimeout(r, 50));
   const auth = getAuth(getApp());
+  const module = NAV_MODULE;
   const make = html => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
-  document.head.append(make(`<style>
-header{position:relative;padding-right:64px}
-#me{position:absolute;top:8px;right:10px;width:36px;height:36px;margin:0;padding:0;border-radius:50%;background:#fff;color:#0f6b5c}
-#prof{position:fixed;inset:0;background:#0009;z-index:20;padding:16px;overflow:auto}
-#prof form{position:relative;max-width:380px;margin:40px auto;background:var(--card);border-radius:12px;padding:16px}
-#px{position:absolute;top:6px;right:6px;width:40px;margin:0;padding:6px}
-#toka{display:block;width:140px;margin:14px auto 0;background:#b3261e}
-</style>`));
-  function profile(user, me) {
-    const k = make(`<button type="button" id="me" aria-label="Profile"></button>`);
-    k.textContent = (me.jina || user.email || "?")[0].toUpperCase();
-    const place = () => { const head = document.querySelector("header") || document.body; if (!head.contains(k)) head.append(k); };
-    place();
-    new MutationObserver(place).observe(document.body, { childList: true, subtree: true });
-    k.onclick = () => {
-      const box = make(`<div id="prof"><form><button type="button" id="px" aria-label="Funga">X</button>
-<strong></strong><div></div>
-<label>Nenosiri la sasa<input type="password" name="old" autocomplete="current-password" required></label>
-<label>Nenosiri jipya<input type="password" name="a" autocomplete="new-password" minlength="6" required></label>
-<label>Rudia jipya<input type="password" name="b" autocomplete="new-password" required></label>
-<p role="status"></p><button>Hifadhi</button><button type="button" id="toka">Toka</button></form></div>`);
-      const form = box.firstChild, status = form.querySelector("p");
-      form.querySelector("strong").textContent = me.jina || user.email;
-      form.querySelector("strong").nextElementSibling.textContent = me.roleId || "";
-      document.body.append(box);
-      box.querySelector("#px").onclick = () => box.remove();
-      box.querySelector("#toka").onclick = async () => { await signOut(auth); location.replace("./"); };
-      form.onsubmit = async e => {
-        e.preventDefault();
-        const { old, a, b } = form.elements;
-        if (a.value !== b.value) return status.textContent = "Nenosiri jipya halifanani.";
-        if (!navigator.onLine) return status.textContent = "Kubadili nenosiri kunahitaji mtandao.";
-        try {
-          await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, old.value));
-          await updatePassword(user, a.value);
-          form.reset();
-          status.textContent = "Nenosiri limebadilishwa.";
-        } catch (err) {
-          status.textContent = /credential|password/.test(err.code) ? "Nenosiri la sasa si sahihi." : "Imeshindikana: " + err.code;
-        }
-      };
-    };
-  }
-  onAuthStateChanged(auth, async user => {
-    if (!user || document.getElementById("me")) return;
-    const me = (await getDoc(doc(getFirestore(getApp()), "users", user.uid))).data() || {};
-    profile(user, me);
-  });
-})();
-
-// Taarifa (🔔): zinahesabiwa kutoka data iliyopo, hazihifadhiwi
-(async function () {
+  const el = (tag, text = "", css = "") => { const n = document.createElement(tag); n.textContent = text; n.style.cssText = css; return n; };
   const iso = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
   const nice = s => s.split("-").reverse().join("/");
+
+  document.head.append(make(`<style>
+header{position:relative;padding-right:64px}
+header>a:first-child{margin:0 88px 0 0;line-height:36px}
+#me,#bell{position:absolute;top:8px;width:36px;height:36px;margin:0;padding:0;border:0;border-radius:50%}
+#me{right:10px;background:#fff;color:#0f6b5c}
+#bell{right:54px;background:none;font-size:20px}
+#bell span{position:absolute;top:0;right:0;min-width:17px;border-radius:9px;background:#b3261e;color:#fff;font-size:11px;line-height:17px}
+.over{position:fixed;inset:0;background:#0009;z-index:20;padding:16px;overflow:auto}
+.sheet{position:relative;max-width:380px;margin:40px auto;background:var(--card);color:var(--ink);border-radius:12px;padding:16px}
+.sheet .x{position:absolute;top:6px;right:6px;width:40px;margin:0;padding:6px}
+#toka{display:block;width:140px;margin:14px auto 0;background:#b3261e}
+</style>`));
 
   // kila kipengele: collections zake na namna ya kuhesabu taarifa
   const TAARIFA = {
@@ -159,65 +123,92 @@ header{position:relative;padding-right:64px}
       }
     })
   };
-  const module = NAV_MODULE;
-  if (!TAARIFA[module]) return;
 
-  const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
-  const { getApps, getApp } = await import(base + "app.js");
-  const { getAuth, onAuthStateChanged } = await import(base + "auth.js");
-  const { getFirestore, doc, getDoc, collection, onSnapshot } = await import(base + "firestore.js");
-  while (!getApps().length) await new Promise(r => setTimeout(r, 50));
-  const el = (tag, text = "", css = "") => { const n = document.createElement(tag); n.textContent = text; n.style.cssText = css; return n; };
-
-  const bell = el("button", "🔔", "position:absolute;top:8px;right:54px;width:36px;height:36px;margin:0;padding:0;border:0;background:none;font-size:20px");
-  bell.type = "button";
-  bell.setAttribute("aria-label", "Arifa");
-  const badge = el("span", "", "position:absolute;top:0;right:0;min-width:17px;border-radius:9px;background:#b3261e;color:#fff;font-size:11px;line-height:17px");
-  badge.hidden = true;
-  bell.append(badge);
-  document.head.append(el("style", "header>a:first-child{margin:0 88px 0 0;line-height:36px}"));
-
-  let items = [], panel = null;
-  function fill() {
-    panel.replaceChildren(...items.map(([text, href]) => {
-      const a = el("a", text, "display:block;color:inherit;text-decoration:none;padding:10px 0;border-top:1px solid var(--line)");
-      a.href = href;
-      return a;
-    }));
-    if (!items.length) panel.append(el("p", "Hakuna taarifa kwa sasa."));
-  }
-  bell.onclick = () => {
-    const back = el("div", "", "position:fixed;inset:0;background:#0009;z-index:20;padding:16px;overflow:auto");
-    const card = el("div", "", "max-width:380px;margin:40px auto;background:var(--card);color:var(--ink);border-radius:12px;padding:16px");
-    const x = el("button", "X", "float:right;width:40px;margin:0;padding:6px");
-    x.type = "button";
-    x.onclick = () => { back.remove(); panel = null; };
-    panel = el("div", "", "clear:both");
-    card.append(x, el("strong", "Arifa · " + module), panel);
-    back.append(card);
+  function sheet(title, html) {
+    const back = make(`<div class="over"><div class="sheet"><button type="button" class="x" aria-label="Funga">X</button><strong></strong>${html}</div></div>`);
+    back.querySelector("strong").textContent = title;
+    back.querySelector(".x").onclick = () => back.remove();
     document.body.append(back);
-    fill();
-  };
+    return back;
+  }
 
-  onAuthStateChanged(getAuth(getApp()), async user => {
-    if (!user) return;
+  function profile(user, me) {
+    const k = make(`<button type="button" id="me" aria-label="Profile"></button>`);
+    k.textContent = (me.jina || user.email || "?")[0].toUpperCase();
+    k.onclick = () => {
+      const box = sheet(me.jina || user.email, `<div></div><form>
+<label>Nenosiri la sasa<input type="password" name="old" autocomplete="current-password" required></label>
+<label>Nenosiri jipya<input type="password" name="a" autocomplete="new-password" minlength="6" required></label>
+<label>Rudia jipya<input type="password" name="b" autocomplete="new-password" required></label>
+<p role="status"></p><button>Hifadhi</button><button type="button" id="toka">Toka</button></form>`);
+      const form = box.querySelector("form"), status = form.querySelector("p");
+      form.previousElementSibling.textContent = me.roleId || "";
+      box.querySelector("#toka").onclick = async () => { await signOut(auth); location.replace("./"); };
+      form.onsubmit = async e => {
+        e.preventDefault();
+        const { old, a, b } = form.elements;
+        if (a.value !== b.value) return status.textContent = "Nenosiri jipya halifanani.";
+        if (!navigator.onLine) return status.textContent = "Kubadili nenosiri kunahitaji mtandao.";
+        try {
+          await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, old.value));
+          await updatePassword(user, a.value);
+          form.reset();
+          status.textContent = "Nenosiri limebadilishwa.";
+        } catch (err) {
+          status.textContent = /credential|password/.test(err.code) ? "Nenosiri la sasa si sahihi." : "Imeshindikana: " + err.code;
+        }
+      };
+    };
+    document.querySelector("header").append(k);
+  }
+
+  async function bell(db, owner) {
+    const button = make(`<button type="button" id="bell" aria-label="Taarifa">🔔<span hidden></span></button>`);
+    const badge = button.querySelector("span");
+    let items = [], problem = "", panel = null;
+    const fill = () => {
+      panel.replaceChildren(...items.map(([text, href]) => {
+        const a = el("a", text, "display:block;color:inherit;text-decoration:none;padding:10px 0;border-top:1px solid var(--line)");
+        a.href = href;
+        return a;
+      }));
+      if (problem) panel.append(el("p", "Hitilafu: " + problem));
+      else if (!items.length) panel.append(el("p", "Hakuna taarifa kwa sasa."));
+    };
+    const update = () => {
+      badge.textContent = problem ? "!" : items.length > 99 ? "99+" : items.length;
+      badge.hidden = !problem && !items.length;
+      if (panel?.isConnected) fill();
+    };
+    const fail = e => { problem = e.code || e.message; update(); };
+    button.onclick = () => { panel = sheet("Taarifa · " + module, "<div></div>").querySelector("strong").nextElementSibling; fill(); };
+    // kengele inawekwa kwanza, hata data ikishindikana
+    document.querySelector("header").append(button);
+    try {
+      const { cols, build } = await TAARIFA[module](owner);
+      const data = {};
+      for (const n of cols) onSnapshot(collection(db, n), s => {
+        data[n] = s.docs.map(d => ({ id: d.id, ...d.data() }));
+        try { items = build(data); update(); } catch (e) { fail(e); }
+      }, fail);
+    } catch (e) { fail(e); }
+  }
+
+  onAuthStateChanged(auth, async user => {
+    if (!user || document.getElementById("me")) return;
     const db = getFirestore(getApp());
     const me = (await getDoc(doc(db, "users", user.uid))).data() || {};
+    profile(user, me);
+    if (!TAARIFA[module] || document.getElementById("bell")) return;
     const owner = me.roleId === "OWNER";
     if (!owner) {
       const perm = (await getDoc(doc(db, "permissions", me.roleId + "_" + module))).data() || {};
       if (!perm.ona) return;
     }
-    if (bell.isConnected) return;
-    const { cols, build } = await TARIFA[module](owner);
-    document.querySelector("header").append(bell);
-    const data = {};
-    for (const n of cols) onSnapshot(collection(db, n), s => {
-      data[n] = s.docs.map(d => ({ id: d.id, ...d.data() }));
-      items = build(data);
-      badge.textContent = items.length > 99 ? "99+" : items.length;
-      badge.hidden = !items.length;
-      if (panel) fill();
-    }, err => console.warn(n, err.code));
+    bell(db, owner);
   });
-})();
+})().catch(e => {
+  const note = document.createElement("small");
+  note.textContent = "nav.js: " + e.message;
+  document.querySelector("header")?.append(note);
+});
