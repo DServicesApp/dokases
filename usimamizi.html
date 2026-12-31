@@ -32,12 +32,20 @@ footer span{display:inline-block;animation:pita 12s linear infinite}
 @media (prefers-reduced-motion:reduce){footer{white-space:normal}footer span{animation:none}}
 [hidden]{display:none!important}
 header{position:relative;text-align:left;padding:16px 100px 16px 16px}
-header a{color:#fff}
-header a[aria-current="page"]{font-weight:700;text-decoration-thickness:3px}
+header a{color:#fff;text-decoration:none}
+nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+nav button{flex:0 0 auto;width:auto;margin:0;padding:8px 18px;border-radius:20px;background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:600}
+nav button[aria-current="page"]{background:var(--main);color:#fff}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.two>div{min-width:0}
+.two h3{display:flex;justify-content:space-between;align-items:center;gap:4px;margin:0;font-size:14px}
+.two h3 button{width:auto;margin:0;padding:0;background:none;border:0;color:var(--ink);text-decoration:underline;font-size:13px;font-weight:400}
+.two .item{width:100%;text-align:left;font-weight:400;border:0;border-left:4px solid #f2b134;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #tools{position:absolute;top:8px;right:10px;display:flex;gap:6px}
 #tools button{width:auto;min-width:36px;height:36px;margin:0;padding:0 8px;border:0;border-radius:18px;background:#fff;color:#0f6b5c}
-main{max-width:560px;padding:16px}
-.hi{display:flex;justify-content:space-between;align-items:center;margin:12px 0 4px}
+main{max-width:560px;padding:8px 16px 16px}
+#msg:empty{display:none}
+.hi{display:flex;justify-content:space-between;align-items:center;margin:4px 0}
 .hi select{width:auto;padding:6px}
 .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;text-align:center}
 .cards div{background:var(--card);border-left:4px solid var(--c);border-bottom:4px solid var(--c);border-radius:8px;padding:8px 2px;font-size:12px}
@@ -56,19 +64,22 @@ dialog{border:0;border-radius:12px;background:var(--card);color:var(--ink);width
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
 </head>
 <body>
-<header><strong>DOKASES · Usimamizi</strong> · <a href="#" data-v="home">Nyumbani</a> · <a href="#" data-v="req">Maombi</a> · <a href="#" data-v="org">Taasisi</a> · <a href="#" data-v="more">Zaidi</a>
+<header><strong><a href="./">DOKASES</a> USIMAMIZI</strong>
 <div id="tools"><button type="button" id="bell" aria-label="Arifa">🔔</button><button type="button" id="k" aria-label="Profile">K</button></div></header>
 <main>
   <p id="msg" role="status">Inapakia…</p>
   <div id="app" hidden>
+    <nav><button type="button" data-v="home">Nyumbani</button><button type="button" data-v="req">Maombi</button><button type="button" data-v="org">Taasisi</button><button type="button" data-v="more">Zaidi</button></nav>
     <section id="home">
       <div class="hi"><strong id="hi"></strong><select id="year" aria-label="Mwaka"></select></div>
       <div class="cards" id="counts"></div>
       <div class="cards" id="money" hidden></div>
       <h2>Ukuaji wa mfumo</h2>
       <div class="pie"><div id="pie"></div><div id="legend"></div></div>
-      <h2><span>Maombi</span><button type="button" id="all">Zaidi…</button></h2>
-      <div id="few"></div>
+      <div class="two">
+        <div><h3>Maombi <button type="button" id="all">Zaidi…</button></h3><div id="few"></div></div>
+        <div><h3>Usajili karibuni <button type="button" id="allnew">Zaidi…</button></h3><div id="recent"></div></div>
+      </div>
       <h2>Tahadhari na uangalizi</h2>
       <div id="alerts"></div>
     </section>
@@ -76,8 +87,8 @@ dialog{border:0;border-radius:12px;background:var(--card);color:var(--ink);width
     <section id="org" hidden><p class="item">Orodha ya taasisi inakuja.</p></section>
     <section id="more" hidden><a class="item" href="watumiaji.html">👥 Watumiaji</a><a class="item" href="matawi.html">🏢 Matawi</a></section>
   </div>
-  <p><a href="./">← Huduma</a></p>
 </main>
+<dialog id="info"><p id="detail" style="white-space:pre-line"></p><button type="button" id="ix">Funga</button></dialog>
 <dialog id="prof"><strong id="who"></strong><button type="button" id="reset">Badili nenosiri</button><button type="button" id="toka">Toka</button><button type="button" id="px">Funga</button></dialog>
 <footer><span>DOKASES: Uadilifu, Uaminifu &amp; Uwajibikaji</span></footer>
 <script type="module">
@@ -98,13 +109,15 @@ const db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const say = t => $("msg").textContent = t;
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
-let users = [], akaunti = [], matawi = [];
+let users = [], akaunti = [], matawi = [], allNew = false;
+$("ix").onclick = () => $("info").close();
+$("allnew").onclick = () => { allNew = !allNew; draw(); };
 
 function show(v) {
   for (const id of ["home", "req", "org", "more"]) $(id).hidden = id !== v;
-  document.querySelectorAll("header a").forEach(a => a.setAttribute("aria-current", a.dataset.v === v ? "page" : "false"));
+  document.querySelectorAll("nav button").forEach(a => a.setAttribute("aria-current", a.dataset.v === v ? "page" : "false"));
 }
-document.querySelectorAll("header a").forEach(a => a.onclick = e => { e.preventDefault(); if (!$("app").hidden) show(a.dataset.v); });
+document.querySelectorAll("nav button").forEach(a => a.onclick = () => show(a.dataset.v));
 $("all").onclick = $("bell").onclick = () => show("req");
 const cards = (box, list) => $(box).replaceChildren(...list.map(([label, n, color]) => {
   const d = el("div", label);
@@ -151,6 +164,16 @@ function draw() {
     ...matawi.filter(t => t.hali === "pending").map(t => ({ at: t.createdAt, href: "matawi.html", text: "Tawi: " + t.jina + " (" + t.orgId + ")" }))];
   const list = items => items.length ? items.map(p => link(p.text, p.href)) : [el("p", "Hakuna maombi.")];
   $("few").replaceChildren(...list(pending.slice(0, 3)));
+  const recent = [...akaunti].sort((a, b) => yearOf(b) - yearOf(a) || b.id.localeCompare(a.id));
+  $("recent").replaceChildren(...(recent.length ? recent.slice(0, allNew ? recent.length : 3).map(a => {
+    const b = Object.assign(el("button", a.jina, "item"), { type: "button" });
+    b.onclick = () => {
+      $("detail").textContent = [a.id, a.jina, "Admin: " + a.adminJina, a.simu, a.mahali, (a.vipengele || []).join(", ")].join("\n");
+      $("info").showModal();
+    };
+    return b;
+  }) : [el("p", "Bado hakuna.")]));
+  $("allnew").textContent = allNew ? "Fupisha" : "Zaidi…";
   $("req").replaceChildren(...list(pending));
   $("bell").textContent = "🔔" + (pending.length || "");
 
