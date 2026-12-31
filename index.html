@@ -124,11 +124,11 @@ $("forgot").onclick = async () => {
     say(err.code === "auth/network-request-failed" ? offline : "Imeshindikana kutuma. (" + err.code + ")");
   }
 };
-$("signup").onclick = () => say("Ukurasa wa usajili unakuja.");
+$("signup").onclick = () => location.href = "jisajili.html";
 $("out").onclick = () => signOut(auth);
 
-const TREE = { ELIMU: ["TUITION", "NURSERY", "DAYCARE", "MATOKEO"], USAIDIZI: ["USAIDIZI"] };
-const READY = { TUITION: "nyumbani.html", USAIDIZI: "usaidizi.html" };
+const TREE = { ELIMU: ["TUITION", "NURSERY", "DAYCARE", "MATOKEO"], USAIDIZI: ["USAIDIZI"], USIMAMIZI: ["WATUMIAJI"] };
+const READY = { TUITION: "nyumbani.html", USAIDIZI: "usaidizi.html", WATUMIAJI: "watumiaji.html" };
 let allowed = [];
 function fill(select, values) {
   select.replaceChildren(new Option("Chagua", ""), ...values.map(v => new Option(v)));
@@ -163,6 +163,7 @@ onAuthStateChanged(auth, async user => {
     else {
       const perms = await getDocs(query(collection(db, "permissions"), where("roleId", "==", me.roleId)));
       allowed = perms.docs.map(d => d.data()).filter(p => p.ona === true).map(p => p.moduleId);
+      if (me.roleId === "TEAM") allowed.push("WATUMIAJI");
     }
     const services = Object.keys(TREE).filter(s => allowed === "ALL" || TREE[s].some(m => allowed.includes(m)));
     if (!services.length) return say("Bado huna ruhusa ya huduma yoyote.");

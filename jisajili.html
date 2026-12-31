@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="sw">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DOKASES - Sajili akaunti</title>
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#14322e;--mute:#5d716d;--line:#d5dfdc;--main:#0f6b5c;--sun:#f2b134;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1c1a;--card:#172825;--ink:#e8f1ef;--mute:#9db2ad;--line:#2b403c;--main:#2c8f7d;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:var(--main);color:#fff;padding:20px;border-bottom:5px solid var(--sun);text-align:center}
+h1{margin:0;font-size:1.5rem;overflow-wrap:anywhere}
+main{flex:1;width:100%;max-width:480px;margin:0 auto;padding:20px}
+#karibu{text-align:center;font-size:1.15rem;font-weight:600;margin:0}
+label{display:block;margin:14px 0 4px}
+select,input,button{width:100%;padding:13px;font:inherit;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{background:var(--main);border-color:var(--main);color:#fff;margin-top:18px;font-weight:600}
+.pw{position:relative}
+.pw input{padding-right:56px}
+.pw button{position:absolute;right:4px;top:4px;bottom:4px;width:48px;margin:0;padding:0;background:none;border:0;color:var(--ink);display:grid;place-items:center}
+#eye[aria-pressed="false"] .kata{display:none}
+.row{display:flex;gap:8px}
+.row button{flex:1;min-width:0;padding:13px 4px}
+button.ghost{background:none;color:var(--ink);border-color:var(--line);font-weight:400;font-size:14px}
+button.link{background:none;border:0;color:var(--ink);text-decoration:underline;font-weight:400}
+#msg{color:var(--mute);text-align:center;min-height:24px}
+footer{overflow:hidden;padding:12px 0 calc(12px + env(safe-area-inset-bottom));font-size:13px;color:var(--mute);white-space:nowrap;text-align:center}
+footer span{display:inline-block;animation:pita 12s linear infinite}
+/* inaingia, inasimama sekunde 5, inaondoka */
+@keyframes pita{0%{transform:translateX(100vw)}29%,71%{transform:translateX(0)}100%{transform:translateX(-100vw)}}
+@media (prefers-reduced-motion:reduce){footer{white-space:normal}footer span{animation:none}}
+[hidden]{display:none!important}
+fieldset{border:1px solid var(--line);border-radius:8px;margin:14px 0 0;padding:8px 12px}
+.check{display:flex;gap:10px;align-items:center;margin:8px 0}
+.check input{width:20px;height:20px}
+a{color:inherit;display:block;text-align:center;margin-top:16px}
+</style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0f6b5c">
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+</head>
+<body>
+<header><h1>DOKASES</h1></header>
+<main>
+  <form id="f">
+    <label>Jina la akaunti<input name="akaunti" maxlength="40" required></label>
+    <label>Jina la admin<input name="jina" autocomplete="name" required></label>
+    <label>Simu<input name="simu" type="tel" pattern="0[0-9]{9}" placeholder="07XXXXXXXX" required></label>
+    <label>Mahali<input name="mahali" placeholder="Mkoa, wilaya, eneo" required></label>
+    <label>Email<input id="email" name="email" type="email" autocomplete="username" required></label>
+    <label for="pass">Nenosiri (herufi 6 au zaidi)</label>
+    <div class="pw">
+      <input id="pass" type="password" autocomplete="new-password" minlength="6" required>
+      <button type="button" id="eye" aria-pressed="false" aria-label="Onyesha nenosiri">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="kata" d="M4 4l16 16"/></svg>
+      </button>
+    </div>
+    <fieldset><legend>Elimu</legend>
+      <label class="check"><input type="checkbox" name="maombi" value="TUITION">Tuition</label>
+      <label class="check"><input type="checkbox" name="maombi" value="NURSERY">Nursery</label>
+      <label class="check"><input type="checkbox" name="maombi" value="DAYCARE">Daycare</label>
+      <label class="check"><input type="checkbox" name="maombi" value="MATOKEO">Matokeo</label>
+    </fieldset>
+    <fieldset><legend>Huduma nyingine</legend>
+      <label class="check"><input type="checkbox" name="maombi" value="USAIDIZI">Usaidizi</label>
+    </fieldset>
+    <button id="send">Tuma ombi</button>
+  </form>
+  <p id="msg" role="status"></p>
+  <a href="./">Rudi kuingia</a>
+</main>
+<footer><span>DOKASES: Uadilifu, Uaminifu &amp; Uwajibikaji</span></footer>
+
+<script type="module">
+const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
+const { initializeApp } = await import(base + "app.js");
+const { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword } = await import(base + "auth.js");
+const { getFirestore, doc, getDoc, setDoc, serverTimestamp } = await import(base + "firestore.js");
+const app = initializeApp({
+  apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
+  authDomain: "dokases-f8d9c.firebaseapp.com",
+  projectId: "dokases-f8d9c",
+  storageBucket: "dokases-f8d9c.firebasestorage.app",
+  messagingSenderId: "120519532505",
+  appId: "1:120519532505:web:ac4e0566029c49d70b43c8"
+});
+const auth = getAuth(app);
+const db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const say = t => { $("msg").textContent = t; $("msg").scrollIntoView({ block: "nearest" }); };
+
+$("eye").onclick = () => {
+  const show = $("pass").type === "password";
+  $("pass").type = show ? "text" : "password";
+  $("eye").setAttribute("aria-label", show ? "Ficha nenosiri" : "Onyesha nenosiri");
+  $("eye").setAttribute("aria-pressed", show);
+};
+
+$("f").onsubmit = async e => {
+  e.preventDefault();
+  const form = new FormData($("f"));
+  const maombi = form.getAll("maombi");
+  if (!maombi.length) return say("Chagua angalau huduma au kipengele kimoja.");
+  if (!navigator.onLine) return say("Usajili unahitaji mtandao.");
+  const text = k => form.get(k).trim();
+  const email = text("email"), pass = $("pass").value;
+  $("send").disabled = true;
+  say("Inatuma ombi…");
+  try {
+    let user;
+    try {
+      user = (await createUserWithEmailAndPassword(auth, email, pass)).user;
+    } catch (err) {
+      if (err.code !== "auth/email-already-in-use") throw err;
+      // huenda jaribio la awali liliishia njiani
+      user = (await signInWithEmailAndPassword(auth, email, pass)).user;
+    }
+    const ref = doc(db, "users", user.uid);
+    if (!(await getDoc(ref)).exists()) {
+      await setDoc(ref, {
+        jinaLaAkaunti: text("akaunti"), jina: text("jina"), simu: text("simu"), mahali: text("mahali"),
+        maombi, email: user.email, status: "pending", roleId: "", createdAt: serverTimestamp()
+      });
+    }
+    location.replace("./");
+  } catch (err) {
+    $("send").disabled = false;
+    say(/email-already|credential|wrong-password/.test(err.code)
+      ? "Email hii imeshasajiliwa. Rudi uingie au urejeshe nenosiri."
+      : "Imeshindikana: " + (err.code || err.message));
+  }
+};
+</script>
+</body>
+</html>

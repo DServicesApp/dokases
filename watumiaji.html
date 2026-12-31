@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="sw">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DOKASES - Watumiaji</title>
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#14322e;--mute:#5d716d;--line:#d5dfdc;--main:#0f6b5c;--sun:#f2b134;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1c1a;--card:#172825;--ink:#e8f1ef;--mute:#9db2ad;--line:#2b403c;--main:#2c8f7d;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:var(--main);color:#fff;padding:20px;border-bottom:5px solid var(--sun);text-align:center}
+h1{margin:0;font-size:1.5rem;overflow-wrap:anywhere}
+main{flex:1;width:100%;max-width:480px;margin:0 auto;padding:20px}
+#karibu{text-align:center;font-size:1.15rem;font-weight:600;margin:0}
+label{display:block;margin:14px 0 4px}
+select,input,button{width:100%;padding:13px;font:inherit;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{background:var(--main);border-color:var(--main);color:#fff;margin-top:18px;font-weight:600}
+.pw{position:relative}
+.pw input{padding-right:56px}
+.pw button{position:absolute;right:4px;top:4px;bottom:4px;width:48px;margin:0;padding:0;background:none;border:0;color:var(--ink);display:grid;place-items:center}
+#eye[aria-pressed="false"] .kata{display:none}
+.row{display:flex;gap:8px}
+.row button{flex:1;min-width:0;padding:13px 4px}
+button.ghost{background:none;color:var(--ink);border-color:var(--line);font-weight:400;font-size:14px}
+button.link{background:none;border:0;color:var(--ink);text-decoration:underline;font-weight:400}
+#msg{color:var(--mute);text-align:center;min-height:24px}
+footer{overflow:hidden;padding:12px 0 calc(12px + env(safe-area-inset-bottom));font-size:13px;color:var(--mute);white-space:nowrap;text-align:center}
+footer span{display:inline-block;animation:pita 12s linear infinite}
+/* inaingia, inasimama sekunde 5, inaondoka */
+@keyframes pita{0%{transform:translateX(100vw)}29%,71%{transform:translateX(0)}100%{transform:translateX(-100vw)}}
+@media (prefers-reduced-motion:reduce){footer{white-space:normal}footer span{animation:none}}
+[hidden]{display:none!important}
+.item{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--sun);border-radius:8px;padding:12px;margin-top:10px;overflow-wrap:anywhere}
+.item div{color:var(--mute);font-size:14px}
+.check{display:inline-flex;gap:6px;align-items:center;margin:6px 12px 0 0}
+.check input{width:18px;height:18px}
+.row button{margin-top:8px;padding:8px 4px;font-size:14px}
+a{color:inherit}
+</style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0f6b5c">
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+</head>
+<body>
+<header><h1>Watumiaji</h1></header>
+<main>
+  <p><a href="./">← Nyumbani</a></p>
+  <p id="msg" role="status">Inapakia…</p>
+  <select id="hali" hidden aria-label="Hali">
+    <option value="pending">Wanaosubiri</option><option value="active">Waliokubaliwa</option><option value="suspended">Waliosimamishwa</option>
+  </select>
+  <div id="rows"></div>
+</main>
+<footer><span>DOKASES: Uadilifu, Uaminifu &amp; Uwajibikaji</span></footer>
+<script type="module">
+const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
+const { initializeApp } = await import(base + "app.js");
+const { getAuth, onAuthStateChanged } = await import(base + "auth.js");
+const { getFirestore, doc, getDoc, collection, onSnapshot, updateDoc, runTransaction, serverTimestamp } = await import(base + "firestore.js");
+const app = initializeApp({
+  apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
+  authDomain: "dokases-f8d9c.firebaseapp.com",
+  projectId: "dokases-f8d9c",
+  storageBucket: "dokases-f8d9c.firebasestorage.app",
+  messagingSenderId: "120519532505",
+  appId: "1:120519532505:web:ac4e0566029c49d70b43c8"
+});
+const auth = getAuth(app);
+const db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const say = t => $("msg").textContent = t;
+const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
+let me, uid, users = [];
+
+async function kubali(u, vipengele) {
+  if (!vipengele.length) return say("Weka tiki angalau kipengele kimoja.");
+  const counter = doc(db, "counters", "AKAUNTI");
+  const userRef = doc(db, "users", u.id);
+  say("Inahifadhi…");
+  const id = await runTransaction(db, async tx => {
+    const now = (await tx.get(userRef)).data();
+    if (now.roleId) throw new Error("Ombi hili limeshashughulikiwa.");
+    const last = ((await tx.get(counter)).data()?.last || 0) + 1;
+    const orgId = "DS-" + String(last).padStart(4, "0");
+    tx.set(counter, { last });
+    tx.set(doc(db, "akaunti", orgId), {
+      jina: u.jinaLaAkaunti || "", adminUid: u.id, adminJina: u.jina || "", simu: u.simu || "",
+      mahali: u.mahali || "", vipengele, hali: "active", createdAt: serverTimestamp(), approvedBy: uid
+    });
+    tx.update(userRef, { status: "active", roleId: "ADMIN" });
+    return orgId;
+  });
+  say("Amekubaliwa: " + id);
+}
+
+const badili = (u, data) => updateDoc(doc(db, "users", u.id), data).then(() => say("Imehifadhiwa."));
+
+function card(u) {
+  const item = el("article", "", "item");
+  item.append(el("strong", u.jinaLaAkaunti || u.jina || u.email),
+    el("div", [u.jina, u.simu, u.email, u.mahali, u.roleId].filter(Boolean).join(" · ")));
+  const row = el("p", "", "row");
+  const act = (label, run, ghost) => {
+    const b = el("button", label, ghost ? "ghost" : "");
+    b.type = "button";
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await run(); } catch (err) { say("Imeshindikana: " + (err.code || err.message)); }
+      b.disabled = false;
+    };
+    row.append(b);
+  };
+  const boxes = [];
+  if (!u.roleId) {
+    (u.maombi || []).forEach(v => {
+      const label = el("label", "", "check");
+      const box = Object.assign(el("input"), { type: "checkbox", value: v, checked: true });
+      boxes.push(box);
+      label.append(box, v);
+      item.append(label);
+    });
+    act("Kubali", () => kubali(u, boxes.filter(b => b.checked).map(b => b.value)));
+    if (me.roleId === "OWNER") act("Timu kuu", () => confirm("Mfanye " + u.jina + " kuwa timu kuu?") && badili(u, { status: "active", roleId: "TEAM" }), true);
+    if (u.status === "pending") act("Kataa", () => confirm("Kataa ombi hili?") && badili(u, { status: "suspended" }), true);
+  } else if (u.id !== uid && u.roleId !== "OWNER" && (me.roleId === "OWNER" || u.roleId !== "TEAM")) {
+    if (u.status === "active") act("Simamisha", () => confirm("Msimamishe " + u.jina + "?") && badili(u, { status: "suspended" }), true);
+    else act("Rejesha", () => badili(u, { status: "active" }));
+  }
+  if (row.children.length) item.append(row);
+  return item;
+}
+
+function draw() {
+  const found = users.filter(u => u.status === $("hali").value);
+  $("rows").replaceChildren(el("p", found.length + " watumiaji"), ...found.map(card));
+}
+$("hali").onchange = () => { say(""); draw(); };
+
+onAuthStateChanged(auth, async user => {
+  if (!user) return location.replace("./");
+  uid = user.uid;
+  try {
+    me = (await getDoc(doc(db, "users", uid))).data();
+    if (me?.status !== "active" || !["OWNER", "TEAM"].includes(me.roleId)) return say("Ukurasa huu ni wa Owner na timu kuu.");
+    $("hali").hidden = false;
+    say("");
+    onSnapshot(collection(db, "users"), snap => { users = snap.docs.map(d => ({ id: d.id, ...d.data() })); draw(); },
+      err => say("Imeshindikana: " + err.code));
+  } catch (err) { say("Imeshindikana: " + (err.code || err.message)); }
+});
+</script>
+</body>
+</html>
