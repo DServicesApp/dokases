@@ -57,6 +57,7 @@ footer span{display:inline-block;animation:pita 12s linear infinite}
       <button type="button" id="forgot" class="ghost">Umesahau nenosiri?</button>
     </div>
     <button type="button" id="signup" class="link">Huna akaunti? Sajili</button>
+    <button type="button" class="ghost" data-mawasiliano>Mawasiliano</button>
   </form>
   <section id="dash" hidden>
     <div id="menu" hidden>
@@ -65,10 +66,12 @@ footer span{display:inline-block;animation:pita 12s linear infinite}
       <select id="huduma"></select>
       <div id="kipengeleBox" hidden><label for="kipengele">KIPENGELE</label><select id="kipengele"></select></div>
     </div>
+    <button type="button" class="ghost" data-mawasiliano>Mawasiliano</button>
     <button id="out" type="button">Toka</button>
   </section>
 </main>
 <footer><span>DOKASES: Uadilifu, Uaminifu &amp; Uwajibikaji</span></footer>
+<script src="mawasiliano.js"></script>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
@@ -150,6 +153,7 @@ onAuthStateChanged(auth, async user => {
   $("login").hidden = !!user;
   $("dash").hidden = !user;
   $("menu").hidden = true;
+  window.dsNani = "";
   $("title").textContent = "DOKASES";
   if (!user) return say("");
   say("Inapakia…");
@@ -159,6 +163,9 @@ onAuthStateChanged(auth, async user => {
     if (me.status === "pending") return say("Ombi lako linasubiri kuthibitishwa.");
     if (me.status !== "active") return say("Akaunti yako imesimamishwa.");
     localStorage.setItem("role", me.roleId);
+    window.dsNani = me.jinaLaAkaunti || me.jina || "";
+    if (me.roleId === "ADMIN") getDocs(query(collection(db, "akaunti"), where("adminUid", "==", user.uid)))
+      .then(s => { if (!s.empty) window.dsNani += ", " + s.docs[0].id; }).catch(() => {});
     if (me.roleId === "OWNER") allowed = "ALL";
     else {
       const perms = await getDocs(query(collection(db, "permissions"), where("roleId", "==", me.roleId)));
