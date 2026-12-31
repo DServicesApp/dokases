@@ -8,18 +8,28 @@
 :root{--bg:#f3f6f5;--card:#fff;--ink:#14322e;--mute:#5d716d;--line:#d5dfdc;--main:#0f6b5c;--sun:#f2b134;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1c1a;--card:#172825;--ink:#e8f1ef;--mute:#9db2ad;--line:#2b403c;--main:#2c8f7d;color-scheme:dark}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-header{background:var(--main);color:#fff;padding:20px;border-bottom:5px solid var(--sun)}
-h1{margin:0;font-size:1.5rem}
-main{max-width:480px;margin:0 auto;padding:20px}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:var(--main);color:#fff;padding:20px;border-bottom:5px solid var(--sun);text-align:center}
+h1{margin:0;font-size:1.5rem;overflow-wrap:anywhere}
+main{flex:1;width:100%;max-width:480px;margin:0 auto;padding:20px}
+#karibu{text-align:center;font-size:1.15rem;font-weight:600;margin:0}
 label{display:block;margin:14px 0 4px}
 select,input,button{width:100%;padding:13px;font:inherit;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 button{background:var(--main);border-color:var(--main);color:#fff;margin-top:18px;font-weight:600}
-h2{font-size:1.1rem;margin:22px 0 8px}
-.item{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--sun);border-radius:8px;padding:14px;margin-bottom:10px}
-.item small{display:block;color:var(--mute)}
-#msg{color:var(--mute)}
-[hidden]{display:none}
+.pw{position:relative}
+.pw input{padding-right:84px}
+.pw button{position:absolute;right:4px;top:4px;bottom:4px;width:76px;margin:0;padding:0;background:none;border:0;color:var(--ink);font-size:14px}
+.row{display:flex;gap:8px}
+.row button{flex:1;min-width:0;padding:13px 4px}
+button.ghost{background:none;color:var(--ink);border-color:var(--line);font-weight:400;font-size:14px}
+button.link{background:none;border:0;color:var(--ink);text-decoration:underline;font-weight:400}
+#msg{color:var(--mute);text-align:center;min-height:24px}
+footer{overflow:hidden;padding:12px 0 calc(12px + env(safe-area-inset-bottom));font-size:13px;color:var(--mute);white-space:nowrap;text-align:center}
+footer span{display:inline-block;animation:pita 12s linear infinite}
+/* inaingia, inasimama sekunde 5, inaondoka */
+@keyframes pita{0%{transform:translateX(100vw)}29%,71%{transform:translateX(0)}100%{transform:translateX(-100vw)}}
+@media (prefers-reduced-motion:reduce){footer{white-space:normal}footer span{animation:none}}
+[hidden]{display:none!important}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -27,27 +37,39 @@ h2{font-size:1.1rem;margin:22px 0 8px}
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
 </head>
 <body>
-<header><h1>DOKASES</h1></header>
+<header><h1 id="title">DOKASES</h1></header>
 <main>
   <p id="msg" role="status">Inapakia…</p>
   <form id="login" hidden>
+    <p id="karibu">Karibu kwa huduma</p>
     <label for="email">Email</label>
     <input id="email" type="email" autocomplete="username" required>
-    <label for="pass">Password</label>
-    <input id="pass" type="password" autocomplete="current-password" required>
-    <button>Ingia</button>
+    <label for="pass">Nenosiri</label>
+    <div class="pw">
+      <input id="pass" type="password" autocomplete="current-password" required>
+      <button type="button" id="eye" aria-pressed="false">Onyesha</button>
+    </div>
+    <div class="row">
+      <button>Ingia</button>
+      <button type="button" id="forgot" class="ghost">Umesahau nenosiri?</button>
+    </div>
+    <button type="button" id="signup" class="link">Huna akaunti? Sajili</button>
   </form>
   <section id="dash" hidden>
-    <label for="huduma">HUDUMA</label>
-    <select id="huduma"></select>
-    <div id="kipengeleBox"><label for="kipengele">KIPENGELE</label><select id="kipengele"></select></div>
+    <div id="menu" hidden>
+      <div id="tawiBox" hidden><label for="tawi">TAWI</label><select id="tawi"></select></div>
+      <label for="huduma">HUDUMA</label>
+      <select id="huduma"></select>
+      <div id="kipengeleBox" hidden><label for="kipengele">KIPENGELE</label><select id="kipengele"></select></div>
+    </div>
     <button id="out" type="button">Toka</button>
   </section>
 </main>
+<footer><span>DOKASES: Uadilifu, Uaminifu &amp; Uwajibikaji</span></footer>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
+import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, doc, getDoc, getDocs, collection, query, where }
   from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
@@ -61,16 +83,12 @@ const app = initializeApp({
   appId: "1:120519532505:web:ac4e0566029c49d70b43c8"
 });
 const auth = getAuth(app);
+auth.languageCode = "sw";
 const db = initializeFirestore(app, { localCache: persistentLocalCache() });
 
 const $ = id => document.getElementById(id);
 const say = text => $("msg").textContent = text;
-const el = (tag, text, cls) => {
-  const e = document.createElement(tag);
-  e.textContent = text;
-  if (cls) e.className = cls;
-  return e;
-};
+const offline = "Hakuna mtandao. Washa data ujaribu tena.";
 
 $("login").onsubmit = async e => {
   e.preventDefault();
@@ -79,23 +97,44 @@ $("login").onsubmit = async e => {
     await signInWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value);
     $("pass").value = "";
   } catch (err) {
-    say(err.code === "auth/network-request-failed"
-      ? "Hakuna mtandao. Washa data ujaribu tena."
-      : "Imeshindikana kuingia. Kagua email na password. (" + err.code + ")");
+    say(err.code === "auth/network-request-failed" ? offline
+      : "Imeshindikana kuingia. Kagua email na nenosiri. (" + err.code + ")");
   }
 };
+$("eye").onclick = () => {
+  const show = $("pass").type === "password";
+  $("pass").type = show ? "text" : "password";
+  $("eye").textContent = show ? "Ficha" : "Onyesha";
+  $("eye").setAttribute("aria-pressed", show);
+};
+$("forgot").onclick = async () => {
+  const email = $("email").value.trim();
+  if (!email || !$("email").checkValidity()) {
+    $("email").focus();
+    return say("Andika email yako kwanza, kisha gusa tena.");
+  }
+  say("Inatuma…");
+  try {
+    await sendPasswordResetEmail(auth, email);
+    say("Kama email hii imesajiliwa, utapokea kiungo cha kuweka nenosiri jipya. Angalia pia Spam.");
+  } catch (err) {
+    say(err.code === "auth/network-request-failed" ? offline : "Imeshindikana kutuma. (" + err.code + ")");
+  }
+};
+$("signup").onclick = () => say("Ukurasa wa usajili unakuja.");
 $("out").onclick = () => signOut(auth);
 
 const TREE = { ELIMU: ["TUITION", "NURSERY", "DAYCARE", "MATOKEO"], USAIDIZI: ["USAIDIZI"] };
 const READY = { TUITION: "nyumbani.html", USAIDIZI: "usaidizi.html" };
 let allowed = [];
-function fill(select, values, first) {
-  select.replaceChildren(...(first ? [new Option(first, "")] : []), ...values.map(v => new Option(v)));
+function fill(select, values) {
+  select.replaceChildren(new Option("Chagua", ""), ...values.map(v => new Option(v)));
 }
 function modulesFor(service) {
-  fill($("kipengele"), TREE[service].filter(m => allowed === "ALL" || allowed.includes(m)), "Chagua");
+  $("kipengeleBox").hidden = !service;
+  if (service) fill($("kipengele"), TREE[service].filter(m => allowed === "ALL" || allowed.includes(m)));
 }
-$("huduma").onchange = () => { localStorage.setItem("huduma", $("huduma").value); modulesFor($("huduma").value); say(""); };
+$("huduma").onchange = () => { modulesFor($("huduma").value); say(""); };
 $("kipengele").onchange = () => {
   const m = $("kipengele").value;
   if (!m) return;
@@ -107,12 +146,15 @@ window.addEventListener("pageshow", () => { $("kipengele").value = ""; });
 onAuthStateChanged(auth, async user => {
   $("login").hidden = !!user;
   $("dash").hidden = !user;
-  if (!user) return say("Ingia ili kuendelea.");
+  $("menu").hidden = true;
+  $("title").textContent = "DOKASES";
+  if (!user) return say("");
   say("Inapakia…");
   try {
     const me = (await getDoc(doc(db, "users", user.uid))).data();
-    if (!me) return say("Akaunti yako haipo kwenye users.");
-    if (me.status !== "active") return say("Akaunti yako haijawashwa.");
+    if (!me) return say("Akaunti yako haijasajiliwa kikamilifu.");
+    if (me.status === "pending") return say("Ombi lako linasubiri kuthibitishwa.");
+    if (me.status !== "active") return say("Akaunti yako imesimamishwa.");
     localStorage.setItem("role", me.roleId);
     if (me.roleId === "OWNER") allowed = "ALL";
     else {
@@ -122,10 +164,11 @@ onAuthStateChanged(auth, async user => {
     const services = Object.keys(TREE).filter(s => allowed === "ALL" || TREE[s].some(m => allowed.includes(m)));
     if (!services.length) return say("Bado huna ruhusa ya huduma yoyote.");
     fill($("huduma"), services);
-    const last = localStorage.getItem("huduma");
-    if (services.includes(last)) $("huduma").value = last;
+    if (services.length === 1) $("huduma").value = services[0];
     modulesFor($("huduma").value);
-    say("Karibu, " + (me.jina || user.email));
+    $("title").textContent = me.jinaLaAkaunti || "DOKASES";
+    $("menu").hidden = false;
+    say("");
   } catch (err) {
     say("Imeshindikana kusoma data: " + (err.code || err.message));
   }
