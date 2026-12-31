@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="sw">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DOKASES - Matawi</title>
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#14322e;--mute:#5d716d;--line:#d5dfdc;--main:#0f6b5c;--sun:#f2b134;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1c1a;--card:#172825;--ink:#e8f1ef;--mute:#9db2ad;--line:#2b403c;--main:#2c8f7d;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:var(--main);color:#fff;padding:20px;border-bottom:5px solid var(--sun);text-align:center}
+h1{margin:0;font-size:1.5rem;overflow-wrap:anywhere}
+main{flex:1;width:100%;max-width:480px;margin:0 auto;padding:20px}
+#karibu{text-align:center;font-size:1.15rem;font-weight:600;margin:0}
+label{display:block;margin:14px 0 4px}
+select,input,button{width:100%;padding:13px;font:inherit;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{background:var(--main);border-color:var(--main);color:#fff;margin-top:18px;font-weight:600}
+.pw{position:relative}
+.pw input{padding-right:56px}
+.pw button{position:absolute;right:4px;top:4px;bottom:4px;width:48px;margin:0;padding:0;background:none;border:0;color:var(--ink);display:grid;place-items:center}
+#eye[aria-pressed="false"] .kata{display:none}
+.row{display:flex;gap:8px}
+.row button{flex:1;min-width:0;padding:13px 4px}
+button.ghost{background:none;color:var(--ink);border-color:var(--line);font-weight:400;font-size:14px}
+button.link{background:none;border:0;color:var(--ink);text-decoration:underline;font-weight:400}
+#msg{color:var(--mute);text-align:center;min-height:24px}
+footer{overflow:hidden;padding:12px 0 calc(12px + env(safe-area-inset-bottom));font-size:13px;color:var(--mute);white-space:nowrap;text-align:center}
+footer span{display:inline-block;animation:pita 12s linear infinite}
+/* inaingia, inasimama sekunde 5, inaondoka */
+@keyframes pita{0%{transform:translateX(100vw)}29%,71%{transform:translateX(0)}100%{transform:translateX(-100vw)}}
+@media (prefers-reduced-motion:reduce){footer{white-space:normal}footer span{animation:none}}
+[hidden]{display:none!important}
+.item{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--sun);border-radius:8px;padding:12px;margin-top:10px;overflow-wrap:anywhere}
+.item div{color:var(--mute);font-size:14px}
+.check{display:inline-flex;gap:6px;align-items:center;margin:6px 12px 0 0}
+.check input{width:18px;height:18px}
+.row button{margin-top:8px;padding:8px 4px;font-size:14px}
+a{color:inherit}
+</style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0f6b5c">
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+</head>
+<body>
+<header><h1>Matawi</h1></header>
+<main>
+  <p><a href="usimamizi.html">← Usimamizi</a></p>
+  <p id="msg" role="status">Inapakia…</p>
+  <div id="rows"></div>
+</main>
+<footer><span>DOKASES: Uadilifu, Uaminifu &amp; Uwajibikaji</span></footer>
+<script type="module">
+const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
+const { initializeApp } = await import(base + "app.js");
+const { getAuth, onAuthStateChanged } = await import(base + "auth.js");
+const { getFirestore, doc, getDoc, collection, onSnapshot, updateDoc, setDoc, runTransaction, serverTimestamp } = await import(base + "firestore.js");
+const app = initializeApp({
+  apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
+  authDomain: "dokases-f8d9c.firebaseapp.com",
+  projectId: "dokases-f8d9c",
+  storageBucket: "dokases-f8d9c.firebasestorage.app",
+  messagingSenderId: "120519532505",
+  appId: "1:120519532505:web:ac4e0566029c49d70b43c8"
+});
+const auth = getAuth(app);
+const db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const say = t => $("msg").textContent = t;
+const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
+let uid, akaunti = [], matawi = [], checked = false;
+const fail = e => say("Imeshindikana: " + (e.code || e.message));
+
+async function kubali(t) {
+  const ref = doc(db, "akaunti", t.orgId);
+  const id = await runTransaction(db, async tx => {
+    const n = ((await tx.get(ref)).data().tawiLast || 1) + 1;
+    const id = t.orgId + "-" + String(n).padStart(2, "0");
+    const { id: ombi, ...data } = t;
+    tx.set(doc(db, "matawi", id), { ...data, hali: "active", approvedBy: uid });
+    tx.update(ref, { tawiLast: n });
+    tx.delete(doc(db, "matawi", ombi));
+    return id;
+  });
+  say("Tawi limekubaliwa: " + id);
+}
+
+function draw() {
+  const jina = id => akaunti.find(a => a.id === id)?.jina || id;
+  const order = t => (t.hali === "pending" ? "0" : "1") + t.id;
+  $("rows").replaceChildren(...[...matawi].sort((a, b) => order(a).localeCompare(order(b))).map(t => {
+    const item = el("article", "", "item");
+    item.append(el("strong", jina(t.orgId) + " · " + t.jina),
+      el("div", [t.hali === "active" ? t.id : t.orgId, t.mahali, t.hali].join(" · ")));
+    if (t.hali === "pending") {
+      const row = el("p", "", "row");
+      const act = (label, run, cls = "") => {
+        const b = Object.assign(el("button", label, cls), { type: "button" });
+        b.onclick = () => { b.disabled = true; run().catch(fail).finally(() => b.disabled = false); };
+        row.append(b);
+      };
+      act("Kubali", () => kubali(t));
+      act("Kataa", async () => { if (confirm("Kataa ombi la tawi hili?")) await updateDoc(doc(db, "matawi", t.id), { hali: "rejected" }); }, "ghost");
+      item.append(row);
+    }
+    return item;
+  }));
+}
+
+// akaunti zilizokubaliwa kabla ya matawi zinapata tawi la kwanza
+async function jaza() {
+  for (const a of akaunti) {
+    const ref = doc(db, "matawi", a.id + "-01");
+    if (!(await getDoc(ref)).exists()) await setDoc(ref, {
+      orgId: a.id, adminUid: a.adminUid, jina: "Makao Makuu", mahali: a.mahali || "", hali: "active", createdAt: serverTimestamp()
+    });
+  }
+}
+
+onAuthStateChanged(auth, async user => {
+  if (!user) return location.replace("./");
+  uid = user.uid;
+  try {
+    const me = (await getDoc(doc(db, "users", uid))).data();
+    if (me?.status !== "active" || !["OWNER", "TEAM"].includes(me.roleId)) return say("Ukurasa huu ni wa Owner na timu kuu.");
+    say("");
+    const listen = (name, use) => onSnapshot(collection(db, name), s => { use(s.docs.map(d => ({ id: d.id, ...d.data() }))); draw(); }, fail);
+    listen("matawi", r => matawi = r);
+    listen("akaunti", r => { akaunti = r; if (!checked) { checked = true; jaza().catch(fail); } });
+  } catch (err) { fail(err); }
+});
+</script>
+</body>
+</html>

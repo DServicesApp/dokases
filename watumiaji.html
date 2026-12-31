@@ -46,7 +46,7 @@ a{color:inherit}
 <body>
 <header><h1>Watumiaji</h1></header>
 <main>
-  <p><a href="./">← Nyumbani</a></p>
+  <p><a href="usimamizi.html">← Usimamizi</a></p>
   <p id="msg" role="status">Inapakia…</p>
   <select id="hali" hidden aria-label="Hali">
     <option value="pending">Wanaosubiri</option><option value="active">Waliokubaliwa</option><option value="suspended">Waliosimamishwa</option>
@@ -88,6 +88,9 @@ async function kubali(u, vipengele) {
     tx.set(doc(db, "akaunti", orgId), {
       jina: u.jinaLaAkaunti || "", adminUid: u.id, adminJina: u.jina || "", simu: u.simu || "",
       mahali: u.mahali || "", vipengele, hali: "active", createdAt: serverTimestamp(), approvedBy: uid
+    });
+    tx.set(doc(db, "matawi", orgId + "-01"), {
+      orgId, adminUid: u.id, jina: "Makao Makuu", mahali: u.mahali || "", hali: "active", createdAt: serverTimestamp()
     });
     tx.update(userRef, { status: "active", roleId: "ADMIN" });
     return orgId;

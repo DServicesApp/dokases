@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="sw">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DOKASES - Usimamizi</title>
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#14322e;--mute:#5d716d;--line:#d5dfdc;--main:#0f6b5c;--sun:#f2b134;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1c1a;--card:#172825;--ink:#e8f1ef;--mute:#9db2ad;--line:#2b403c;--main:#2c8f7d;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:var(--main);color:#fff;padding:20px;border-bottom:5px solid var(--sun);text-align:center}
+h1{margin:0;font-size:1.5rem;overflow-wrap:anywhere}
+main{flex:1;width:100%;max-width:480px;margin:0 auto;padding:20px}
+#karibu{text-align:center;font-size:1.15rem;font-weight:600;margin:0}
+label{display:block;margin:14px 0 4px}
+select,input,button{width:100%;padding:13px;font:inherit;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{background:var(--main);border-color:var(--main);color:#fff;margin-top:18px;font-weight:600}
+.pw{position:relative}
+.pw input{padding-right:56px}
+.pw button{position:absolute;right:4px;top:4px;bottom:4px;width:48px;margin:0;padding:0;background:none;border:0;color:var(--ink);display:grid;place-items:center}
+#eye[aria-pressed="false"] .kata{display:none}
+.row{display:flex;gap:8px}
+.row button{flex:1;min-width:0;padding:13px 4px}
+button.ghost{background:none;color:var(--ink);border-color:var(--line);font-weight:400;font-size:14px}
+button.link{background:none;border:0;color:var(--ink);text-decoration:underline;font-weight:400}
+#msg{color:var(--mute);text-align:center;min-height:24px}
+footer{overflow:hidden;padding:12px 0 calc(12px + env(safe-area-inset-bottom));font-size:13px;color:var(--mute);white-space:nowrap;text-align:center}
+footer span{display:inline-block;animation:pita 12s linear infinite}
+/* inaingia, inasimama sekunde 5, inaondoka */
+@keyframes pita{0%{transform:translateX(100vw)}29%,71%{transform:translateX(0)}100%{transform:translateX(-100vw)}}
+@media (prefers-reduced-motion:reduce){footer{white-space:normal}footer span{animation:none}}
+[hidden]{display:none!important}
+header{display:flex;align-items:center;gap:8px;padding:12px}
+header h1{flex:1;text-align:left;font-size:1.2rem}
+header button{width:auto;min-width:40px;height:40px;margin:0;padding:0 8px;border:0;border-radius:20px;background:#fff;color:#0f6b5c}
+main{padding:12px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+nav button{margin:0;padding:8px 2px;font-size:13px;background:none;color:var(--ink);border-color:var(--line)}
+nav button[aria-current="true"]{background:var(--main);color:#fff}
+.hi{display:flex;justify-content:space-between;align-items:center;margin:12px 0 4px}
+.hi select{width:auto;padding:6px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;text-align:center}
+.cards div{background:var(--card);border-left:4px solid var(--c);border-bottom:4px solid var(--c);border-radius:8px;padding:8px 2px;font-size:12px}
+.cards b{display:block;font-size:20px}
+h2{margin:16px 0 4px;display:flex;justify-content:space-between}
+h2 button{width:auto;margin:0;padding:0;background:none;border:0;color:var(--ink);text-decoration:underline;font-weight:400}
+.pie{display:flex;gap:14px;align-items:center;font-size:13px}
+#pie{width:120px;height:120px;border-radius:50%;flex:none}
+.item{margin-top:6px;padding:10px;color:var(--ink);display:block;text-decoration:none;font-size:14px}
+a{color:inherit}
+dialog{border:0;border-radius:12px;background:var(--card);color:var(--ink);width:min(320px,90vw)}
+</style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0f6b5c">
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+</head>
+<body>
+<header><h1>USIMAMIZI</h1><button type="button" id="bell" aria-label="Arifa">🔔</button><button type="button" id="k" aria-label="Profile">K</button></header>
+<main>
+  <p id="msg" role="status">Inapakia…</p>
+  <div id="app" hidden>
+    <nav><button data-v="home">Nyumbani</button><button data-v="req">Maombi</button><button data-v="org">Taasisi</button><button data-v="more">Zaidi</button></nav>
+    <section id="home">
+      <div class="hi"><strong id="hi"></strong><select id="year" aria-label="Mwaka"></select></div>
+      <div class="cards" id="counts"></div>
+      <div class="cards" id="money" hidden></div>
+      <h2>Ukuaji wa mfumo</h2>
+      <div class="pie"><div id="pie"></div><div id="legend"></div></div>
+      <h2><span>Maombi</span><button type="button" id="all">Zaidi…</button></h2>
+      <div id="few"></div>
+      <h2>Tahadhari na uangalizi</h2>
+      <div id="alerts"></div>
+    </section>
+    <section id="req" hidden></section>
+    <section id="org" hidden><p class="item">Orodha ya taasisi inakuja.</p></section>
+    <section id="more" hidden><a class="item" href="watumiaji.html">👥 Watumiaji</a><a class="item" href="matawi.html">🏢 Matawi</a></section>
+  </div>
+  <p><a href="./">← Huduma</a></p>
+</main>
+<dialog id="prof"><strong id="who"></strong><button type="button" id="reset">Badili nenosiri</button><button type="button" id="toka">Toka</button><button type="button" id="px">Funga</button></dialog>
+<footer><span>DOKASES: Uadilifu, Uaminifu &amp; Uwajibikaji</span></footer>
+<script type="module">
+const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
+const { initializeApp } = await import(base + "app.js");
+const { getAuth, onAuthStateChanged, signOut, sendPasswordResetEmail } = await import(base + "auth.js");
+const { getFirestore, doc, getDoc, collection, onSnapshot } = await import(base + "firestore.js");
+const app = initializeApp({
+  apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
+  authDomain: "dokases-f8d9c.firebaseapp.com",
+  projectId: "dokases-f8d9c",
+  storageBucket: "dokases-f8d9c.firebasestorage.app",
+  messagingSenderId: "120519532505",
+  appId: "1:120519532505:web:ac4e0566029c49d70b43c8"
+});
+const auth = getAuth(app);
+const db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const say = t => $("msg").textContent = t;
+const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
+let users = [], akaunti = [], matawi = [];
+
+function show(v) {
+  for (const id of ["home", "req", "org", "more"]) $(id).hidden = id !== v;
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-current", b.dataset.v === v));
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.v));
+$("all").onclick = $("bell").onclick = () => show("req");
+const cards = (box, list) => $(box).replaceChildren(...list.map(([label, n, color]) => {
+  const d = el("div", label);
+  d.style.setProperty("--c", color);
+  d.append(el("b", n));
+  return d;
+}));
+const link = (text, href) => Object.assign(el("a", text, "item"), { href });
+const yearOf = x => (x.createdAt?.toDate?.() || new Date()).getFullYear();
+
+function draw() {
+  const now = new Date().getFullYear();
+  const years = [...new Set([now, ...akaunti.map(yearOf), ...users.filter(u => u.createdAt).map(yearOf)])].sort((a, b) => b - a);
+  const chosen = $("year").value || String(now);
+  $("year").replaceChildren(...years.map(y => new Option(y)), new Option("Yote"));
+  $("year").value = chosen;
+  const upto = x => chosen === "Yote" || yearOf(x) <= Number(chosen);
+  const orgs = akaunti.filter(upto), people = users.filter(upto);
+  const hai = orgs.filter(a => users.find(u => u.id === a.adminUid)?.status === "active").length;
+  cards("counts", [["🏢 Taasisi", orgs.length, "#2563eb"], ["✅ Hai", hai, "#15803d"],
+    ["👥 Watu", people.length, "#7c3aed"], ["🛡️ Timu", people.filter(u => u.roleId === "TEAM").length, "#d97706"]]);
+
+  const count = {};
+  orgs.forEach(a => (a.vipengele || []).forEach(v => count[v] = (count[v] || 0) + 1));
+  const colors = ["#2563eb", "#15803d", "#d97706", "#7c3aed", "#b3261e"];
+  const total = Object.values(count).reduce((s, n) => s + n, 0);
+  let at = 0;
+  const parts = Object.entries(count).map(([name, n], i) => {
+    const from = at;
+    at += n / total * 100;
+    return { name, n, c: colors[i % colors.length], slice: `${colors[i % colors.length]} ${from}% ${at}%` };
+  });
+  $("pie").style.background = total ? `conic-gradient(${parts.map(p => p.slice).join(",")})` : "var(--line)";
+  $("legend").replaceChildren(...parts.map(p => {
+    const row = el("div", ` ${p.name}: ${p.n}`);
+    const dot = el("span", "●");
+    dot.style.color = p.c;
+    row.prepend(dot);
+    return row;
+  }), el("strong", chosen === "Yote" ? `Jumla: ${orgs.length}` : `Mpya ${chosen}: ${akaunti.filter(a => String(yearOf(a)) === chosen).length}`));
+
+  const pending = [
+    ...users.filter(u => u.status === "pending").map(u => ({ at: u.createdAt, href: "watumiaji.html", text: "Akaunti: " + (u.jinaLaAkaunti || u.jina) })),
+    ...matawi.filter(t => t.hali === "pending").map(t => ({ at: t.createdAt, href: "matawi.html", text: "Tawi: " + t.jina + " (" + t.orgId + ")" }))];
+  const list = items => items.length ? items.map(p => link(p.text, p.href)) : [el("p", "Hakuna maombi.")];
+  $("few").replaceChildren(...list(pending.slice(0, 3)));
+  $("req").replaceChildren(...list(pending));
+  $("bell").textContent = "🔔" + (pending.length || "");
+
+  const old = pending.filter(p => p.at && Date.now() - p.at.toDate() > 3 * 864e5).length;
+  const stopped = users.filter(u => u.status === "suspended").length;
+  const alerts = [];
+  if (old) alerts.push(link(`⏳ Maombi ${old} yamesubiri zaidi ya siku 3`, "watumiaji.html"));
+  if (stopped) alerts.push(link(`⛔ Waliosimamishwa: ${stopped}`, "watumiaji.html"));
+  $("alerts").replaceChildren(...(alerts.length ? alerts : [el("p", "Hakuna tahadhari.")]));
+}
+$("year").onchange = draw;
+
+onAuthStateChanged(auth, async user => {
+  if (!user) return location.replace("./");
+  const fail = e => say("Imeshindikana: " + (e.code || e.message));
+  try {
+    const me = (await getDoc(doc(db, "users", user.uid))).data();
+    if (me?.status !== "active" || !["OWNER", "TEAM"].includes(me.roleId)) return say("Ukurasa huu ni wa Owner na timu kuu.");
+    const names = (me.jina || user.email).trim().split(/\s+/);
+    $("hi").textContent = "Karibu, " + names.at(-1);
+    $("k").textContent = names[0][0].toUpperCase();
+    $("who").textContent = me.jina || user.email;
+    $("k").onclick = () => $("prof").showModal();
+    $("px").onclick = () => $("prof").close();
+    $("toka").onclick = () => signOut(auth);
+    $("reset").onclick = () => sendPasswordResetEmail(auth, user.email)
+      .then(() => { $("who").textContent = "Kiungo kimetumwa kwenye email yako."; }, fail);
+    if (me.roleId === "OWNER") {
+      $("money").hidden = false;
+      cards("money", [["💰 Mapato", 0, "#15803d"], ["💸 Matumizi", 0, "#b3261e"], ["⏳ Deni", 0, "#d97706"], ["🏦 Salio", 0, "#2563eb"]]);
+    }
+    say("");
+    $("app").hidden = false;
+    show("home");
+    const listen = (name, use) => onSnapshot(collection(db, name), s => { use(s.docs.map(d => ({ id: d.id, ...d.data() }))); draw(); }, fail);
+    listen("users", r => users = r);
+    listen("akaunti", r => akaunti = r);
+    listen("matawi", r => matawi = r);
+  } catch (err) { fail(err); }
+});
+</script>
+</body>
+</html>
