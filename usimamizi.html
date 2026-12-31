@@ -57,6 +57,25 @@ h2 button{width:auto;margin:0;padding:0;background:none;border:0;color:var(--ink
 .item{margin-top:6px;padding:10px;color:var(--ink);display:block;text-decoration:none;font-size:14px}
 a{color:inherit}
 dialog{border:0;border-radius:12px;background:var(--card);color:var(--ink);width:min(320px,90vw)}
+header{padding:14px 16px 10px}
+header>strong{display:block;line-height:36px;padding-right:90px;font-size:17px}
+#tools button{width:38px;height:38px;border-radius:50%;padding:0;font-weight:700}
+#tools #bell{position:relative;background:none;font-size:22px}
+#badge{position:absolute;top:-4px;right:-4px;background:#b3261e;color:#fff;border-radius:10px;font:700 11px/18px system-ui;min-width:18px}
+#badge:empty{display:none}
+header nav{margin-top:10px}
+header nav button{border-radius:9px;background:none;color:#fff;border-color:#0006;padding:9px 16px}
+header nav button[aria-current="page"]{background:#b36a00}
+main{padding:10px 16px}
+.hi{margin:0}
+.cards div{border:0;border-bottom:5px solid var(--c);border-radius:10px;padding:8px 2px;white-space:nowrap;overflow:hidden}
+.cards b{font-size:18px}
+.box{background:var(--card);border-radius:10px;padding:10px;margin-top:10px;min-width:0}
+.box h3{margin:0 0 6px;font-size:14px}
+.box p{margin:4px 0;font-size:13px}
+.two{margin-top:0}
+.two .item,.box .item{background:var(--bg);font-size:13px;padding:8px}
+#pie{width:100px;height:100px}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -64,24 +83,22 @@ dialog{border:0;border-radius:12px;background:var(--card);color:var(--ink);width
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
 </head>
 <body>
-<header><strong><a href="./">DOKASES</a> USIMAMIZI</strong>
-<div id="tools"><button type="button" id="bell" aria-label="Arifa">🔔</button><button type="button" id="k" aria-label="Profile">K</button></div></header>
+<header><strong><a href="./">‹ DOKASES USIMAMIZI</a></strong>
+<div id="tools"><button type="button" id="bell" aria-label="Arifa">🔔<i id="badge"></i></button><button type="button" id="k" aria-label="Profile">K</button></div>
+<nav><button type="button" data-v="home">Nyumbani</button><button type="button" data-v="req">Maombi</button><button type="button" data-v="org">Taasisi</button><button type="button" data-v="more">Zaidi</button></nav></header>
 <main>
   <p id="msg" role="status">Inapakia…</p>
   <div id="app" hidden>
-    <nav><button type="button" data-v="home">Nyumbani</button><button type="button" data-v="req">Maombi</button><button type="button" data-v="org">Taasisi</button><button type="button" data-v="more">Zaidi</button></nav>
     <section id="home">
       <div class="hi"><strong id="hi"></strong><select id="year" aria-label="Mwaka"></select></div>
       <div class="cards" id="counts"></div>
       <div class="cards" id="money" hidden></div>
-      <h2>Ukuaji wa mfumo</h2>
-      <div class="pie"><div id="pie"></div><div id="legend"></div></div>
+      <div class="box"><h3>Ukuaji wa mfumo</h3><div class="pie"><div id="pie"></div><div id="legend"></div></div></div>
       <div class="two">
-        <div><h3>Maombi <button type="button" id="all">Zaidi…</button></h3><div id="few"></div></div>
-        <div><h3>Usajili karibuni <button type="button" id="allnew">Zaidi…</button></h3><div id="recent"></div></div>
+        <div class="box"><h3>Maombi <button type="button" id="all">Zaidi…</button></h3><div id="few"></div></div>
+        <div class="box"><h3>Usajili karibuni <button type="button" id="allnew">Zaidi…</button></h3><div id="recent"></div></div>
       </div>
-      <h2>Tahadhari na uangalizi</h2>
-      <div id="alerts"></div>
+      <div class="box"><h3>Tahadhari na uangalizi</h3><div id="alerts"></div></div>
     </section>
     <section id="req" hidden></section>
     <section id="org" hidden><p class="item">Orodha ya taasisi inakuja.</p></section>
@@ -137,8 +154,8 @@ function draw() {
   const upto = x => chosen === "Yote" || yearOf(x) <= Number(chosen);
   const orgs = akaunti.filter(upto), people = users.filter(upto);
   const hai = orgs.filter(a => users.find(u => u.id === a.adminUid)?.status === "active").length;
-  cards("counts", [["🏢 Taasisi", orgs.length, "#2563eb"], ["✅ Hai", hai, "#15803d"],
-    ["👥 Watu", people.length, "#7c3aed"], ["🛡️ Timu", people.filter(u => u.roleId === "TEAM").length, "#d97706"]]);
+  cards("counts", [["Taasisi", orgs.length, "#2563eb"], ["Hai", hai, "#15803d"],
+    ["Watu", people.length, "#7c3aed"], ["Timu", people.filter(u => u.roleId === "TEAM").length, "#d97706"]]);
 
   const count = {};
   orgs.forEach(a => (a.vipengele || []).forEach(v => count[v] = (count[v] || 0) + 1));
@@ -175,7 +192,7 @@ function draw() {
   }) : [el("p", "Bado hakuna.")]));
   $("allnew").textContent = allNew ? "Fupisha" : "Zaidi…";
   $("req").replaceChildren(...list(pending));
-  $("bell").textContent = "🔔" + (pending.length || "");
+  $("badge").textContent = pending.length || "";
 
   const old = pending.filter(p => p.at && Date.now() - p.at.toDate() > 3 * 864e5).length;
   const stopped = users.filter(u => u.status === "suspended").length;
@@ -203,7 +220,7 @@ onAuthStateChanged(auth, async user => {
       .then(() => { $("who").textContent = "Kiungo kimetumwa kwenye email yako."; }, fail);
     if (me.roleId === "OWNER") {
       $("money").hidden = false;
-      cards("money", [["💰 Mapato", 0, "#15803d"], ["💸 Matumizi", 0, "#b3261e"], ["⏳ Deni", 0, "#d97706"], ["🏦 Salio", 0, "#2563eb"]]);
+      cards("money", [["Mapato", 0, "#15803d"], ["Matumizi", 0, "#b3261e"], ["Deni", 0, "#d97706"], ["Salio", 0, "#2563eb"]]);
     }
     say("");
     $("app").hidden = false;
