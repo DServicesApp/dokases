@@ -66,6 +66,7 @@ footer span{display:inline-block;animation:pita 12s linear infinite}
       <div id="kipengeleBox" hidden><label for="kipengele">KIPENGELE</label><select id="kipengele"></select></div>
     </div>
     <button type="button" class="ghost" data-mawasiliano>Mawasiliano</button>
+    <button id="hariri" type="button" class="ghost" hidden>Hariri tawi</button>
     <button id="omba" type="button" class="ghost" hidden>Omba tawi</button>
     <form id="tf" hidden>
       <label>Jina la tawi<input name="jina" maxlength="30" required></label>
@@ -82,7 +83,7 @@ footer span{display:inline-block;animation:pita 12s linear infinite}
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, doc, getDoc, getDocs, addDoc, serverTimestamp, collection, query, where }
+import { initializeFirestore, persistentLocalCache, doc, getDoc, getDocs, addDoc, updateDoc, serverTimestamp, collection, query, where }
   from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 
 const app = initializeApp({
@@ -166,9 +167,21 @@ async function loadAkaunti(uid) {
   if (matawi.some(d => d.id === last)) $("tawi").value = last;
   $("tawiBox").hidden = !matawi.length;
   $("omba").hidden = false;
+  $("hariri").hidden = !matawi.length;
   $("title").textContent = akaunti.jina;
   $("menu").hidden = false;
 }
+$("hariri").onclick = async () => {
+  const option = $("tawi").selectedOptions[0];
+  const jina = prompt("Jina la tawi", option.text)?.trim();
+  if (!jina || jina === option.text) return;
+  if (!navigator.onLine) return say(offline);
+  try {
+    await updateDoc(doc(db, "matawi", option.value), { jina });
+    option.text = jina;
+    say("Jina la tawi limebadilishwa.");
+  } catch (err) { say("Imeshindikana: " + (err.code || err.message)); }
+};
 $("tawi").onchange = () => localStorage.setItem("tawi", $("tawi").value);
 function fill(select, values) {
   select.replaceChildren(new Option("Chagua", ""), ...values.map(v => new Option(v)));
@@ -199,7 +212,7 @@ onAuthStateChanged(auth, async user => {
   $("login").hidden = !!user;
   $("dash").hidden = !user;
   $("menu").hidden = true;
-  $("tawiBox").hidden = $("omba").hidden = $("tf").hidden = true;
+  $("tawiBox").hidden = $("hariri").hidden = $("omba").hidden = $("tf").hidden = true;
   akaunti = null;
   window.dsNani = "";
   $("title").textContent = "DOKASES";
