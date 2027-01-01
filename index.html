@@ -31,6 +31,8 @@ footer span{display:inline-block;animation:pita 12s linear infinite}
 @keyframes pita{0%{transform:translateX(100vw)}29%,71%{transform:translateX(0)}100%{transform:translateX(-100vw)}}
 @media (prefers-reduced-motion:reduce){footer{white-space:normal}footer span{animation:none}}
 [hidden]{display:none!important}
+#hv label{display:flex;gap:10px;align-items:center}
+#hv input{width:20px;height:20px}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -61,6 +63,7 @@ footer span{display:inline-block;animation:pita 12s linear infinite}
   </form>
   <section id="dash" hidden>
     <div id="menu" hidden>
+      <div id="akBox" hidden><label for="ak">AKAUNTI</label><select id="ak"></select></div>
       <div id="tawiBox" hidden><label for="tawi">TAWI</label><select id="tawi"></select></div>
       <div id="hudumaBox"><label for="huduma">HUDUMA</label><select id="huduma"></select></div>
       <div id="kipengeleBox" hidden><label for="kipengele">KIPENGELE</label><select id="kipengele"></select></div>
@@ -73,6 +76,8 @@ footer span{display:inline-block;animation:pita 12s linear infinite}
       <label>Mahali<input name="mahali" required></label>
       <button>Tuma ombi la tawi</button>
     </form>
+    <button id="ombaH" type="button" class="ghost" hidden>Omba huduma</button>
+    <form id="hf" hidden><div id="hv"></div><button>Tuma ombi</button></form>
     <button id="out" type="button">Toka</button>
   </section>
 </main>
@@ -83,7 +88,7 @@ footer span{display:inline-block;animation:pita 12s linear infinite}
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, doc, getDoc, getDocs, addDoc, updateDoc, serverTimestamp, collection, query, where }
+import { initializeFirestore, persistentLocalCache, doc, getDoc, getDocs, addDoc, updateDoc, setDoc, serverTimestamp, collection, query, where }
   from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 
 const app = initializeApp({
@@ -154,23 +159,78 @@ $("tf").onsubmit = async e => {
     say("Ombi la tawi limetumwa. Linasubiri kuthibitishwa.");
   } catch (err) { say("Imeshindikana: " + (err.code || err.message)); }
 };
-async function loadAkaunti(uid) {
-  const mine = name => getDocs(query(collection(db, name), where("adminUid", "==", uid)));
-  const found = (await mine("akaunti")).docs[0];
-  if (!found) return;
-  akaunti = { id: found.id, ...found.data() };
-  window.dsNani = akaunti.jina + ", " + akaunti.id;
-  const matawi = (await mine("matawi")).docs.filter(d => d.data().orgId === akaunti.id && d.data().hali === "active")
-    .sort((a, b) => a.id.localeCompare(b.id));
-  $("tawi").replaceChildren(...matawi.map(d => new Option(d.data().jina, d.id)));
-  const last = localStorage.getItem("tawi");
-  if (matawi.some(d => d.id === last)) $("tawi").value = last;
-  $("tawiBox").hidden = !matawi.length;
-  $("omba").hidden = false;
-  $("hariri").hidden = !matawi.length;
-  $("title").textContent = akaunti.jina;
-  $("menu").hidden = false;
+let me, uid, zangu = [], tawiZote = [];
+const mine = name => getDocs(query(collection(db, name), where("adminUid", "==", uid)));
+
+async function loadAkaunti() {
+  zangu = (await mine("akaunti")).docs.map(d => ({ id: d.id, ...d.data() }));
+  if (me.roleId === "OWNER" && !zangu.some(a => a.mfumo)) {
+    const data = { jina: "DOKASES", mfumo: true, adminUid: uid, adminJina: me.jina || "", vipengele: [], hali: "active" };
+    await setDoc(doc(db, "akaunti", "DS-0001"), { ...data, createdAt: serverTimestamp() });
+    zangu.push({ id: "DS-0001", ...data });
+  }
+  if (me.roleId === "TEAM") zangu.push({ id: "DS-0001", jina: "DOKASES", mfumo: true });
+  zangu = zangu.filter(a => a.hali !== "suspended").sort((a, b) => a.id.localeCompare(b.id));
+  if (!zangu.length) return;
+  tawiZote = (await mine("matawi")).docs.map(d => ({ id: d.id, ...d.data() }));
+  $("ak").replaceChildren(...zangu.map(a => new Option(a.jina, a.id)));
+  const last = localStorage.getItem("ak");
+  if (zangu.some(a => a.id === last)) $("ak").value = last;
+  $("akBox").hidden = zangu.length < 2;
 }
+
+// onyesha akaunti iliyochaguliwa: jina, matawi na huduma zake
+async function chagua() {
+  akaunti = zangu.find(a => a.id === $("ak").value) || null;
+  const mteja = akaunti && !akaunti.mfumo;
+  $("title").textContent = akaunti?.jina || "DOKASES";
+  window.dsNani = mteja ? akaunti.jina + ", " + akaunti.id : me.jina || "";
+  const matawi = mteja ? tawiZote.filter(t => t.orgId === akaunti.id && t.hali === "active").sort((a, b) => a.id.localeCompare(b.id)) : [];
+  $("tawi").replaceChildren(...matawi.map(t => new Option(t.jina, t.id)));
+  if (matawi.some(t => t.id === localStorage.getItem("tawi"))) $("tawi").value = localStorage.getItem("tawi");
+  $("tawiBox").hidden = $("hariri").hidden = !matawi.length;
+  $("omba").hidden = !mteja;
+  $("ombaH").hidden = !mteja || me.roleId === "OWNER";
+  $("tf").hidden = $("hf").hidden = true;
+
+  if (me.roleId === "OWNER") allowed = akaunti?.mfumo ? ["USIMAMIZI"] : akaunti ? akaunti.vipengele || [] : "ALL";
+  else {
+    const perms = await getDocs(query(collection(db, "permissions"), where("roleId", "==", me.roleId)));
+    allowed = perms.docs.map(d => d.data()).filter(p => p.ona === true).map(p => p.moduleId);
+    if (me.roleId === "TEAM" && (!akaunti || akaunti.mfumo)) allowed = ["USIMAMIZI"];
+  }
+  const services = Object.keys(TREE).filter(s => allowed === "ALL" || TREE[s].some(m => allowed.includes(m)));
+  $("hudumaBox").hidden = !services.length;
+  $("kipengeleBox").hidden = true;
+  fill($("huduma"), services);
+  if (services.length === 1 && modsOf(services[0]).length > 1) { $("huduma").value = services[0]; modulesFor(services[0]); }
+  say(services.length ? "" : "Huduma zako bado zinaandaliwa.");
+}
+$("ak").onchange = () => { localStorage.setItem("ak", $("ak").value); chagua().catch(err => say("Imeshindikana: " + err.code)); };
+
+$("ombaH").onclick = () => {
+  const kuna = akaunti.vipengele || [];
+  const bado = [...TREE.ELIMU, ...TREE.USAIDIZI].filter(v => !kuna.includes(v));
+  if (!bado.length) return say("Tayari una huduma zote.");
+  $("hf").hidden = !$("hf").hidden;
+  $("hv").replaceChildren(...bado.map(v => {
+    const label = document.createElement("label");
+    label.append(Object.assign(document.createElement("input"), { type: "checkbox", name: "v", value: v }), v);
+    return label;
+  }));
+};
+$("hf").onsubmit = async e => {
+  e.preventDefault();
+  const vipengele = new FormData($("hf")).getAll("v");
+  if (!vipengele.length) return say("Weka tiki angalau moja.");
+  if (!navigator.onLine) return say(offline);
+  try {
+    await addDoc(collection(db, "maombi"), { orgId: akaunti.id, adminUid: uid, jinaLaAkaunti: akaunti.jina, vipengele, hali: "pending", createdAt: serverTimestamp() });
+    $("hf").hidden = true;
+    say("Ombi la huduma limetumwa.");
+  } catch (err) { say("Imeshindikana: " + (err.code || err.message)); }
+};
+
 $("hariri").onclick = async () => {
   const option = $("tawi").selectedOptions[0];
   const jina = prompt("Jina la tawi", option.text)?.trim();
@@ -179,18 +239,21 @@ $("hariri").onclick = async () => {
   try {
     await updateDoc(doc(db, "matawi", option.value), { jina });
     option.text = jina;
+    const t = tawiZote.find(t => t.id === option.value);
+    if (t) t.jina = jina;
     say("Jina la tawi limebadilishwa.");
   } catch (err) { say("Imeshindikana: " + (err.code || err.message)); }
 };
 $("tawi").onchange = () => localStorage.setItem("tawi", $("tawi").value);
+
 function fill(select, values) {
   select.replaceChildren(new Option("Chagua", ""), ...values.map(v => new Option(v)));
 }
+const modsOf = s => TREE[s].filter(m => allowed === "ALL" || allowed.includes(m));
 function modulesFor(service) {
   $("kipengeleBox").hidden = !service;
-  if (service) fill($("kipengele"), TREE[service].filter(m => allowed === "ALL" || allowed.includes(m)));
+  if (service) fill($("kipengele"), modsOf(service));
 }
-const modsOf = s => TREE[s].filter(m => allowed === "ALL" || allowed.includes(m));
 // huduma yenye kipengele kimoja inafunguka moja kwa moja
 $("huduma").onchange = () => {
   say("");
@@ -212,38 +275,25 @@ onAuthStateChanged(auth, async user => {
   $("login").hidden = !!user;
   $("dash").hidden = !user;
   $("menu").hidden = true;
-  $("tawiBox").hidden = $("hariri").hidden = $("omba").hidden = $("tf").hidden = true;
+  $("title").textContent = "DOKASES";
+  $("tawiBox").hidden = $("akBox").hidden = $("hariri").hidden = $("omba").hidden = $("ombaH").hidden = $("tf").hidden = $("hf").hidden = true;
   akaunti = null;
+  zangu = [];
   window.dsNani = "";
   $("title").textContent = "DOKASES";
   if (!user) return say("");
   say("Inapakia…");
   try {
-    const me = (await getDoc(doc(db, "users", user.uid))).data();
+    me = (await getDoc(doc(db, "users", user.uid))).data();
+    uid = user.uid;
     if (!me) return say("Akaunti yako haijasajiliwa kikamilifu.");
     if (me.status === "pending") return say("Ombi lako linasubiri kuthibitishwa.");
     if (me.status !== "active") return say("Akaunti yako imesimamishwa.");
     localStorage.setItem("role", me.roleId);
-    window.dsNani = me.jinaLaAkaunti || me.jina || "";
-    $("hudumaBox").hidden = false;
-    $("kipengeleBox").hidden = true;
-    if (me.roleId === "ADMIN") await loadAkaunti(user.uid);
-    if (me.roleId === "OWNER") allowed = "ALL";
-    else {
-      const perms = await getDocs(query(collection(db, "permissions"), where("roleId", "==", me.roleId)));
-      allowed = perms.docs.map(d => d.data()).filter(p => p.ona === true).map(p => p.moduleId);
-      if (me.roleId === "TEAM") allowed.push("USIMAMIZI");
-    }
-    const services = Object.keys(TREE).filter(s => allowed === "ALL" || TREE[s].some(m => allowed.includes(m)));
-    if (!services.length) {
-      $("hudumaBox").hidden = true;
-      return say("Huduma zako bado zinaandaliwa.");
-    }
-    fill($("huduma"), services);
-    if (services.length === 1 && modsOf(services[0]).length > 1) { $("huduma").value = services[0]; modulesFor(services[0]); }
-    $("title").textContent = akaunti?.jina || "DOKASES";
+    $("ak").replaceChildren();
+    await loadAkaunti();
+    await chagua();
     $("menu").hidden = false;
-    say("");
   } catch (err) {
     say("Imeshindikana kusoma data: " + (err.code || err.message));
   }
