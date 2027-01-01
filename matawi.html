@@ -110,7 +110,7 @@ function draw() {
 
 // akaunti zilizokubaliwa kabla ya matawi zinapata tawi la kwanza
 async function jaza() {
-  for (const a of akaunti) {
+  for (const a of akaunti.filter(a => !a.mfumo)) {
     const ref = doc(db, "matawi", a.id + "-01");
     if (!(await getDoc(ref)).exists()) await setDoc(ref, {
       orgId: a.id, adminUid: a.adminUid, jina: "Makao Makuu", mahali: a.mahali || "", hali: "active", createdAt: serverTimestamp()
