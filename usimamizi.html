@@ -78,7 +78,7 @@ main{padding:10px 16px}
 #pie{width:100px;height:100px}
 section>input{margin-top:6px}
 a.btn{display:block;margin-top:8px;padding:11px;border-radius:7px;background:var(--main);color:#fff;text-align:center;text-decoration:none;font-weight:600}
-#addt{margin-top:8px}
+.acts #addt,.acts #addu{margin:0}
 .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
 .chips button{margin:0;padding:6px 2px;font-size:12px;background:none;color:var(--ink);border-color:var(--line)}
 .chips button[aria-pressed="true"]{background:#b36a00;color:#fff}
@@ -93,6 +93,7 @@ summary{font-weight:600}
 .mini{width:auto;margin:6px 6px 0 0;padding:4px 14px;font-size:13px}
 a.mini{display:inline-block;background:var(--main);color:#fff;border-radius:7px;text-decoration:none}
 #info{max-height:85vh}
+#lo button.item{background:var(--card);color:var(--ink)}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -121,7 +122,6 @@ a.mini{display:inline-block;background:var(--main);color:#fff;border-radius:7px;
     <section id="org" hidden>
       <input id="qo" type="search" placeholder="Tafuta taasisi, namba, mahali">
       <div class="acts"><a href="jisajili.html?msimamizi=1">Sajili Taasisi</a><button type="button" id="addt">Ongeza Tawi</button><button type="button" id="addu">Ongeza Mtumiaji</button></div>
-      <button type="button" id="own" hidden>+ Akaunti yangu ya huduma</button>
       <form id="uf" class="box" hidden>
         <label>Taasisi<select name="org" required></select></label>
         <label id="tl">Tawi<select name="tawi"></select></label>
@@ -138,13 +138,14 @@ a.mini{display:inline-block;background:var(--main);color:#fff;border-radius:7px;
         <label>Mahali<input name="mahali" required></label>
         <button>Hifadhi tawi</button>
       </form>
-      <div class="head"><span id="no"></span><button type="button" id="zo">Zote…</button></div>
-      <div id="lo"></div>
       <details class="box"><summary>Watumiaji</summary>
         <div class="chips" id="chips"></div>
         <div class="head"><span id="nu"></span><button type="button" id="zu">Zote…</button></div>
         <div id="lu"></div>
       </details>
+      <button type="button" id="own" hidden>+ Akaunti yangu ya huduma</button>
+      <div class="head"><span id="no"></span><button type="button" id="zo">Zote…</button></div>
+      <div id="lo"></div>
     </section>
     <section id="fin" hidden><p class="item">Malipo, madeni na matumizi vinakuja.</p></section>
     <section id="set" hidden><a class="item" href="matawi.html">🏢 Maombi ya matawi</a><p class="item">Bei na Timu vinakuja.</p></section>
@@ -277,6 +278,7 @@ function lists() {
   $("no").textContent = fo.length + " Rekodi";
   $("zo").hidden = fo.length <= 3;
   $("zo").textContent = allO ? "Fupisha" : "Zote…";
+  $("own").hidden = me.roleId !== "OWNER" || akaunti.some(o => o.adminUid === me.id);
   $("lo").replaceChildren(...fo.slice(0, allO ? fo.length : 3).map(a => {
     const b = Object.assign(el("button", a.id + " · " + a.jina + (a.hali === "suspended" ? " (imefungwa)" : ""), "item"), { type: "button" });
     b.onclick = () => info(a);
