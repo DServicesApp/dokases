@@ -72,7 +72,6 @@ footer span{display:inline-block;animation:pita 12s linear infinite}
     <button id="hariri" type="button" class="ghost" hidden>Hariri tawi</button>
     <button id="omba" type="button" class="ghost" hidden>Omba tawi</button>
     <form id="tf" hidden>
-      <label>Jina la tawi<input name="jina" maxlength="30" required></label>
       <label>Mahali<input name="mahali" required></label>
       <button>Tuma ombi la tawi</button>
     </form>
@@ -151,7 +150,7 @@ $("tf").onsubmit = async e => {
   const f = new FormData($("tf"));
   try {
     await addDoc(collection(db, "matawi"), {
-      orgId: akaunti.id, adminUid: auth.currentUser.uid, jina: f.get("jina").trim(), mahali: f.get("mahali").trim(),
+      orgId: akaunti.id, adminUid: auth.currentUser.uid, jina: f.get("mahali").trim(), mahali: f.get("mahali").trim(),
       hali: "pending", createdAt: serverTimestamp()
     });
     $("tf").reset();
@@ -186,9 +185,9 @@ async function chagua() {
   $("title").textContent = akaunti?.jina || "DOKASES";
   window.dsNani = mteja ? akaunti.jina + ", " + akaunti.id : me.jina || "";
   const matawi = mteja ? tawiZote.filter(t => t.orgId === akaunti.id && t.hali === "active").sort((a, b) => a.id.localeCompare(b.id)) : [];
-  $("tawi").replaceChildren(...matawi.map(t => new Option(t.jina, t.id)));
+  $("tawi").replaceChildren(...matawi.map(t => new Option(t.mahali || t.jina, t.id)));
   if (matawi.some(t => t.id === localStorage.getItem("tawi"))) $("tawi").value = localStorage.getItem("tawi");
-  $("tawiBox").hidden = $("hariri").hidden = !matawi.length;
+  $("tawiBox").hidden = $("hariri").hidden = matawi.length < 2;
   $("omba").hidden = !mteja;
   $("ombaH").hidden = !mteja || me.roleId === "OWNER";
   $("tf").hidden = $("hf").hidden = true;
@@ -233,15 +232,15 @@ $("hf").onsubmit = async e => {
 
 $("hariri").onclick = async () => {
   const option = $("tawi").selectedOptions[0];
-  const jina = prompt("Jina la tawi", option.text)?.trim();
+  const jina = prompt("Mahali pa tawi", option.text)?.trim();
   if (!jina || jina === option.text) return;
   if (!navigator.onLine) return say(offline);
   try {
-    await updateDoc(doc(db, "matawi", option.value), { jina });
+    await updateDoc(doc(db, "matawi", option.value), { jina, mahali: jina });
     option.text = jina;
     const t = tawiZote.find(t => t.id === option.value);
-    if (t) t.jina = jina;
-    say("Jina la tawi limebadilishwa.");
+    if (t) t.jina = t.mahali = jina;
+    say("Tawi limebadilishwa.");
   } catch (err) { say("Imeshindikana: " + (err.code || err.message)); }
 };
 $("tawi").onchange = () => localStorage.setItem("tawi", $("tawi").value);

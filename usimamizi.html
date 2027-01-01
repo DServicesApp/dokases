@@ -134,7 +134,6 @@ a.mini{display:inline-block;background:var(--main);color:#fff;border-radius:7px;
       </form>
       <form id="tf" class="box" hidden>
         <label>Taasisi<select name="org" required></select></label>
-        <label>Jina la tawi<input name="jina" maxlength="30" required></label>
         <label>Mahali<input name="mahali" required></label>
         <button>Hifadhi tawi</button>
       </form>
@@ -277,14 +276,16 @@ function info(a) {
   $("orgActs").replaceChildren(orgActions(a));
   $("branches").replaceChildren(...matawi.filter(t => t.orgId === a.id && ["active", "closed"].includes(t.hali)).sort((x, y) => x.id.localeCompare(y.id)).map(t => {
     const shut = t.hali === "closed", ref = doc(db, "matawi", t.id);
-    const row = el("div", `${t.id} · ${t.jina} · ${t.mahali || ""}${shut ? " (limefungwa)" : ""}`, "item");
-    const main = t.id.endsWith("-01"); // tawi la kwanza halifungwi wala kufutwa
-    if (!main) act(row, shut ? "Fungua" : "Funga", () => guard(updateDoc(ref, { hali: shut ? "active" : "closed" })));
-    act(row, "Hariri", () => {
-      const jina = ask("Jina la tawi", t.jina), mahali = jina && ask("Mahali", t.mahali);
-      if (jina && mahali !== undefined) guard(updateDoc(ref, { jina, mahali }));
+    const row = el("div", "", "item"), acts = Object.assign(el("div"), { hidden: true });
+    row.append(el("div", `${t.id} · ${a.jina}, ${t.mahali || t.jina}${shut ? " (limefungwa)" : ""}`), acts);
+    row.onclick = () => acts.hidden = !acts.hidden;
+    const main = t.id.endsWith("-01"); // tawi la kwanza ni akaunti yenyewe
+    if (!main) act(acts, shut ? "Fungua" : "Funga", () => guard(updateDoc(ref, { hali: shut ? "active" : "closed" })));
+    act(acts, "Hariri", () => {
+      const mahali = ask("Mahali pa tawi", t.mahali);
+      if (mahali) guard(updateDoc(ref, { jina: mahali, mahali }));
     });
-    if (me.roleId === "OWNER" && !main) act(row, "Futa", () => confirm("Futa tawi " + t.jina + "?") && guard(deleteDoc(ref)));
+    if (me.roleId === "OWNER" && !main) act(acts, "Futa", () => confirm("Futa tawi " + t.id + "?") && guard(deleteDoc(ref)));
     return row;
   }));
   $("detail").textContent = [a.id, a.jina, "Admin: " + a.adminJina, a.simu, a.mahali, (a.vipengele || []).join(", "), "Matawi:"].join("\n");
@@ -329,7 +330,7 @@ $("tf").onsubmit = async e => {
     const id = await runTransaction(db, async tx => {
       const a = (await tx.get(ref)).data(), n = (a.tawiLast || 1) + 1;
       const id = orgId + "-" + String(n).padStart(2, "0");
-      tx.set(doc(db, "matawi", id), { orgId, adminUid: a.adminUid, jina: f.get("jina").trim(), mahali: f.get("mahali").trim(), hali: "active", createdAt: serverTimestamp() });
+      tx.set(doc(db, "matawi", id), { orgId, adminUid: a.adminUid, jina: f.get("mahali").trim(), mahali: f.get("mahali").trim(), hali: "active", createdAt: serverTimestamp() });
       tx.update(ref, { tawiLast: n });
       return id;
     });
@@ -422,7 +423,7 @@ const uf = $("uf").elements;
 function orgChanged() {
   const a = akaunti.find(x => x.id === uf.org.value);
   $("tl").hidden = !a;
-  uf.tawi.replaceChildren(...matawi.filter(t => a && t.orgId === a.id && t.hali === "active").map(t => new Option(t.jina, t.id)));
+  uf.tawi.replaceChildren(...matawi.filter(t => a && t.orgId === a.id && t.hali === "active").map(t => new Option(t.mahali || t.jina, t.id)));
   uf.role.replaceChildren(...(a ? [new Option("Mtumishi", "MTUMISHI"), new Option("Admin", "ADMIN")] : [new Option("Timu kuu", "TEAM")]));
   $("vp").replaceChildren(...(a?.vipengele || []).map(v => {
     const label = el("label", "");
