@@ -158,7 +158,7 @@ a.mini{display:inline-block;background:var(--main);color:#fff;border-radius:7px;
 const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
 const { initializeApp } = await import(base + "app.js");
 const { getAuth, onAuthStateChanged, signOut, sendPasswordResetEmail, initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword } = await import(base + "auth.js");
-const { getFirestore, doc, getDoc, collection, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc, deleteDoc, writeBatch } = await import(base + "firestore.js");
+const { getFirestore, doc, getDoc, collection, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc, deleteDoc, writeBatch, arrayUnion } = await import(base + "firestore.js");
 const app = initializeApp({
   apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
   authDomain: "dokases-f8d9c.firebaseapp.com",
@@ -172,12 +172,40 @@ const db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const say = t => $("msg").textContent = t;
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
-let users = [], akaunti = [], matawi = [], allNew = false, hali = "pending", allU = false, allO = false;
+let users = [], akaunti = [], matawi = [], maombi = [], allNew = false, hali = "pending", allU = false, allO = false;
 const has = (q, parts) => parts.join(" ").toLowerCase().includes($(q).value.trim().toLowerCase());
 const guard = p => p.then(() => { $("info").close(); say("Imehifadhiwa."); }, e => { $("info").close(); say("Imeshindikana: " + (e.code || e.message)); });
 const act = (row, label, run) => row.append(Object.assign(el("button", label, "mini"), { type: "button", onclick: run }));
 const ask = (label, old) => prompt(label, old || "")?.trim();
 
+function ombiHuduma(m) {
+  $("detail").textContent = [m.orgId, m.jinaLaAkaunti, "Anaomba: " + m.vipengele.join(", ")].join("\n");
+  const row = el("div");
+  act(row, "Kubali", () => {
+    const batch = writeBatch(db);
+    batch.update(doc(db, "akaunti", m.orgId), { vipengele: arrayUnion(...m.vipengele) });
+    batch.update(doc(db, "maombi", m.id), { hali: "approved" });
+    guard(batch.commit());
+  });
+  act(row, "Kataa", () => guard(updateDoc(doc(db, "maombi", m.id), { hali: "rejected" })));
+  $("orgActs").replaceChildren(row);
+  $("branches").replaceChildren();
+  $("info").showModal();
+}
+// orodha ya tiki ya huduma za taasisi
+function huduma(a) {
+  const boxes = ["TUITION", "NURSERY", "DAYCARE", "MATOKEO", "USAIDIZI"].map(v => {
+    const box = Object.assign(el("input"), { type: "checkbox", value: v, checked: (a.vipengele || []).includes(v) });
+    const label = el("label", "", "check");
+    label.append(box, " " + v);
+    label.style.display = "block";
+    box.style.width = "auto";
+    return label;
+  });
+  const save = Object.assign(el("button", "Hifadhi huduma"), { type: "button", onclick: () =>
+    guard(updateDoc(doc(db, "akaunti", a.id), { vipengele: boxes.map(l => l.firstChild).filter(b => b.checked).map(b => b.value) })) });
+  $("branches").replaceChildren(...boxes, save);
+}
 function orgActions(a) {
   const row = el("div"), shut = a.hali === "suspended";
   const people = users.filter(u => u.id !== me.id && u.roleId !== "OWNER" && (u.id === a.adminUid || u.orgId === a.id));
@@ -190,9 +218,9 @@ function orgActions(a) {
   });
   act(row, "Hariri", () => {
     const jina = ask("Jina la taasisi", a.jina), mahali = jina && ask("Mahali", a.mahali);
-    const v = jina && mahali !== undefined && ask("Vipengele (tenganisha kwa koma)", (a.vipengele || []).join(", "));
-    if (v) guard(updateDoc(doc(db, "akaunti", a.id), { jina, mahali, vipengele: v.toUpperCase().split(",").map(x => x.trim()).filter(Boolean) }));
+    if (jina && mahali !== undefined) guard(updateDoc(doc(db, "akaunti", a.id), { jina, mahali }));
   });
+  act(row, "Huduma", () => huduma(a));
   if (me.roleId === "OWNER") act(row, "Futa", () => {
     if (ask(`Kufuta ${a.jina}, matawi na watumiaji wake hakurudishwi. Andika ${a.id} kuthibitisha`) !== a.id) return;
     const batch = writeBatch(db);
@@ -362,7 +390,8 @@ function draw() {
   const pending = [
     ...users.filter(u => u.status === "pending").map(u => ({ at: u.createdAt, href: "watumiaji.html", text: "Akaunti: " + (u.jinaLaAkaunti || u.jina) })),
     ...matawi.filter(t => t.hali === "pending").map(t => ({ at: t.createdAt, href: "matawi.html", text: "Tawi: " + t.jina + " (" + t.orgId + ")" }))];
-  const list = items => items.length ? items.map(p => link(p.text, p.href)) : [el("p", "Hakuna maombi.")];
+  pending.push(...maombi.filter(m => m.hali === "pending").map(m => ({ at: m.createdAt, text: "Huduma: " + m.jinaLaAkaunti, run: () => ombiHuduma(m) })));
+  const list = items => items.length ? items.map(p => p.run ? Object.assign(el("button", p.text, "item"), { type: "button", onclick: p.run }) : link(p.text, p.href)) : [el("p", "Hakuna maombi.")];
   $("few").replaceChildren(...list(pending.slice(0, 3)));
   const recent = [...akaunti].sort((a, b) => yearOf(b) - yearOf(a) || b.id.localeCompare(a.id));
   $("recent").replaceChildren(...(recent.length ? recent.slice(0, allNew ? recent.length : 3).map(a => {
@@ -464,7 +493,8 @@ onAuthStateChanged(auth, async user => {
     show("home");
     const listen = (name, use) => onSnapshot(collection(db, name), s => { use(s.docs.map(d => ({ id: d.id, ...d.data() }))); draw(); }, fail);
     listen("users", r => users = r);
-    listen("akaunti", r => akaunti = r);
+    listen("akaunti", r => akaunti = r.filter(a => !a.mfumo));
+    listen("maombi", r => maombi = r);
     listen("matawi", r => matawi = r);
   } catch (err) { fail(err); }
 });
