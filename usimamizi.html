@@ -76,6 +76,20 @@ main{padding:10px 16px}
 .two{margin-top:0}
 .two .item,.box .item{background:var(--bg);font-size:13px;padding:8px}
 #pie{width:100px;height:100px}
+section>input{margin-top:6px}
+a.btn{display:block;margin-top:8px;padding:11px;border-radius:7px;background:var(--main);color:#fff;text-align:center;text-decoration:none;font-weight:600}
+#addt{margin-top:8px}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.chips button{margin:0;padding:6px 2px;font-size:12px;background:none;color:var(--ink);border-color:var(--line)}
+.chips button[aria-pressed="true"]{background:#b36a00;color:#fff}
+.head{display:flex;justify-content:space-between;margin-top:12px;font-size:14px}
+.head button{width:auto;margin:0;padding:0;background:none;border:0;color:var(--ink);text-decoration:underline}
+#lo button.item{width:100%;text-align:left;border:0;border-left:5px solid #f2b134;font-weight:400}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.acts>*{margin:0;padding:10px 2px;border-radius:8px;border:0;background:var(--main);color:#fff;font:600 13px/1.3 system-ui;text-align:center;text-decoration:none;display:grid;place-items:center}
+summary{font-weight:600}
+#vp label{display:flex;gap:8px;align-items:center}
+#vp input{width:18px;height:18px}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -85,7 +99,7 @@ main{padding:10px 16px}
 <body>
 <header><strong><a href="./">‹ DOKASES USIMAMIZI</a></strong>
 <div id="tools"><button type="button" id="bell" aria-label="Arifa">🔔<i id="badge"></i></button><button type="button" id="k" aria-label="Profile">K</button></div>
-<nav><button type="button" data-v="home">Nyumbani</button><button type="button" data-v="req">Maombi</button><button type="button" data-v="org">Taasisi</button><button type="button" data-v="more">Zaidi</button></nav></header>
+<nav><button type="button" data-v="home">Nyumbani</button><button type="button" data-v="org">Taasisi</button><button type="button" data-v="fin">Fedha</button><button type="button" data-v="set">Mipangilio</button></nav></header>
 <main>
   <p id="msg" role="status">Inapakia…</p>
   <div id="app" hidden>
@@ -101,8 +115,35 @@ main{padding:10px 16px}
       <div class="box"><h3>Tahadhari na uangalizi</h3><div id="alerts"></div></div>
     </section>
     <section id="req" hidden></section>
-    <section id="org" hidden><p class="item">Orodha ya taasisi inakuja.</p></section>
-    <section id="more" hidden><a class="item" href="watumiaji.html">👥 Watumiaji</a><a class="item" href="matawi.html">🏢 Matawi</a></section>
+    <section id="org" hidden>
+      <input id="qo" type="search" placeholder="Tafuta taasisi, namba, mahali">
+      <div class="acts"><a href="jisajili.html?msimamizi=1">Sajili Taasisi</a><button type="button" id="addt">Ongeza Tawi</button><button type="button" id="addu">Ongeza Mtumiaji</button></div>
+      <form id="uf" class="box" hidden>
+        <label>Taasisi<select name="org" required></select></label>
+        <label id="tl">Tawi<select name="tawi"></select></label>
+        <label>Jina kamili<input name="jina" required></label>
+        <label>Simu<input name="simu" type="tel" pattern="0[0-9]{9}" placeholder="07XXXXXXXX" required></label>
+        <label>Email<input name="email" type="email" required></label>
+        <label>Ngazi<select name="role"></select></label>
+        <div id="vp"></div>
+        <button id="usave">Hifadhi mtumiaji</button>
+      </form>
+      <form id="tf" class="box" hidden>
+        <label>Taasisi<select name="org" required></select></label>
+        <label>Jina la tawi<input name="jina" maxlength="30" required></label>
+        <label>Mahali<input name="mahali" required></label>
+        <button>Hifadhi tawi</button>
+      </form>
+      <div class="head"><span id="no"></span><button type="button" id="zo">Zote…</button></div>
+      <div id="lo"></div>
+      <details class="box"><summary>Watumiaji</summary>
+        <div class="chips" id="chips"></div>
+        <div class="head"><span id="nu"></span><button type="button" id="zu">Zote…</button></div>
+        <div id="lu"></div>
+      </details>
+    </section>
+    <section id="fin" hidden><p class="item">Malipo, madeni na matumizi vinakuja.</p></section>
+    <section id="set" hidden><a class="item" href="matawi.html">🏢 Maombi ya matawi</a><p class="item">Bei na Timu vinakuja.</p></section>
   </div>
 </main>
 <dialog id="info"><p id="detail" style="white-space:pre-line"></p><button type="button" id="ix">Funga</button></dialog>
@@ -111,8 +152,8 @@ main{padding:10px 16px}
 <script type="module">
 const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
 const { initializeApp } = await import(base + "app.js");
-const { getAuth, onAuthStateChanged, signOut, sendPasswordResetEmail } = await import(base + "auth.js");
-const { getFirestore, doc, getDoc, collection, onSnapshot } = await import(base + "firestore.js");
+const { getAuth, onAuthStateChanged, signOut, sendPasswordResetEmail, initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword } = await import(base + "auth.js");
+const { getFirestore, doc, getDoc, collection, onSnapshot, runTransaction, serverTimestamp, setDoc } = await import(base + "firestore.js");
 const app = initializeApp({
   apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
   authDomain: "dokases-f8d9c.firebaseapp.com",
@@ -126,12 +167,69 @@ const db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const say = t => $("msg").textContent = t;
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
-let users = [], akaunti = [], matawi = [], allNew = false;
+let users = [], akaunti = [], matawi = [], allNew = false, hali = "pending", allU = false, allO = false;
+const has = (q, parts) => parts.join(" ").toLowerCase().includes($(q).value.trim().toLowerCase());
+function info(a) {
+  const tawi = matawi.filter(t => t.orgId === a.id && t.hali === "active").map(t => t.id + " " + t.jina);
+  $("detail").textContent = [a.id, a.jina, "Admin: " + a.adminJina, a.simu, a.mahali, (a.vipengele || []).join(", "), "Matawi:", ...tawi].join("\n");
+  $("info").showModal();
+}
+function lists() {
+  $("chips").replaceChildren(...[["pending", "Wanaosubiri"], ["active", "Waliokubaliwa"], ["suspended", "Waliosimama"]].map(([v, t]) => {
+    const b = Object.assign(el("button", t + " " + users.filter(u => u.status === v).length), { type: "button" });
+    b.setAttribute("aria-pressed", v === hali);
+    b.onclick = () => { hali = v; lists(); };
+    return b;
+  }));
+  const fu = users.filter(u => u.status === hali && has("qo", [u.jina, u.jinaLaAkaunti, u.orgId, u.simu, u.email]));
+  $("nu").textContent = fu.length + " Rekodi";
+  $("zu").hidden = fu.length <= 3;
+  $("zu").textContent = allU ? "Fupisha" : "Zote…";
+  $("lu").replaceChildren(...fu.slice(0, allU ? fu.length : 3).map(u => {
+    const a = link("", "watumiaji.html?hali=" + hali);
+    a.append(el("strong", u.jina || u.email), el("div", [u.jinaLaAkaunti || u.orgId, u.simu, u.roleId].filter(Boolean).join(" · ")));
+    return a;
+  }));
+  const fo = akaunti.filter(a => has("qo", [a.jina, a.id, a.mahali, a.adminJina])).sort((a, b) => a.id.localeCompare(b.id));
+  $("no").textContent = fo.length + " Rekodi";
+  $("zo").hidden = fo.length <= 3;
+  $("zo").textContent = allO ? "Fupisha" : "Zote…";
+  $("lo").replaceChildren(...fo.slice(0, allO ? fo.length : 3).map(a => {
+    const b = Object.assign(el("button", a.id + " · " + a.jina, "item"), { type: "button" });
+    b.onclick = () => info(a);
+    return b;
+  }));
+}
+$("qo").oninput = () => lists();
+$("zu").onclick = () => { allU = !allU; lists(); };
+$("zo").onclick = () => { allO = !allO; lists(); };
+$("addt").onclick = () => {
+  $("uf").hidden = true;
+  $("tf").hidden = !$("tf").hidden;
+  $("tf").elements.org.replaceChildren(...akaunti.map(a => new Option(a.id + " " + a.jina, a.id)));
+};
+$("tf").onsubmit = async e => {
+  e.preventDefault();
+  if (!navigator.onLine) return say("Kuongeza tawi kunahitaji mtandao.");
+  const f = new FormData($("tf")), orgId = f.get("org"), ref = doc(db, "akaunti", orgId);
+  try {
+    const id = await runTransaction(db, async tx => {
+      const a = (await tx.get(ref)).data(), n = (a.tawiLast || 1) + 1;
+      const id = orgId + "-" + String(n).padStart(2, "0");
+      tx.set(doc(db, "matawi", id), { orgId, adminUid: a.adminUid, jina: f.get("jina").trim(), mahali: f.get("mahali").trim(), hali: "active", createdAt: serverTimestamp() });
+      tx.update(ref, { tawiLast: n });
+      return id;
+    });
+    $("tf").reset();
+    $("tf").hidden = true;
+    say("Tawi limeongezwa: " + id);
+  } catch (err) { say("Imeshindikana: " + (err.code || err.message)); }
+};
 $("ix").onclick = () => $("info").close();
 $("allnew").onclick = () => { allNew = !allNew; draw(); };
 
 function show(v) {
-  for (const id of ["home", "req", "org", "more"]) $(id).hidden = id !== v;
+  for (const id of ["home", "req", "org", "fin", "set"]) $(id).hidden = id !== v;
   document.querySelectorAll("nav button").forEach(a => a.setAttribute("aria-current", a.dataset.v === v ? "page" : "false"));
 }
 document.querySelectorAll("nav button").forEach(a => a.onclick = () => show(a.dataset.v));
@@ -199,9 +297,60 @@ function draw() {
   const alerts = [];
   if (old) alerts.push(link(`⏳ Maombi ${old} yamesubiri zaidi ya siku 3`, "watumiaji.html"));
   if (stopped) alerts.push(link(`⛔ Waliosimamishwa: ${stopped}`, "watumiaji.html"));
+  lists();
   $("alerts").replaceChildren(...(alerts.length ? alerts : [el("p", "Hakuna tahadhari.")]));
 }
 $("year").onchange = draw;
+
+// Ongeza mtumiaji: app ya pili ili msimamizi asitolewe kwenye akaunti yake
+let auth2, myRole = "";
+const uf = $("uf").elements;
+function orgChanged() {
+  const a = akaunti.find(x => x.id === uf.org.value);
+  $("tl").hidden = !a;
+  uf.tawi.replaceChildren(...matawi.filter(t => a && t.orgId === a.id && t.hali === "active").map(t => new Option(t.jina, t.id)));
+  uf.role.replaceChildren(...(a ? [new Option("Mtumishi", "MTUMISHI"), new Option("Admin", "ADMIN")] : [new Option("Timu kuu", "TEAM")]));
+  $("vp").replaceChildren(...(a?.vipengele || []).map(v => {
+    const label = el("label", "");
+    label.append(Object.assign(el("input"), { type: "checkbox", name: "vp", value: v }), v);
+    return label;
+  }));
+}
+uf.org.onchange = orgChanged;
+$("addu").onclick = () => {
+  $("tf").hidden = true;
+  $("uf").hidden = !$("uf").hidden;
+  uf.org.replaceChildren(...akaunti.map(a => new Option(a.id + " " + a.jina, a.id)),
+    ...(myRole === "OWNER" ? [new Option("DOKASES (Timu)", "")] : []));
+  orgChanged();
+};
+$("uf").onsubmit = async e => {
+  e.preventDefault();
+  if (!navigator.onLine) return say("Kuongeza mtumiaji kunahitaji mtandao.");
+  const f = new FormData($("uf")), orgId = f.get("org") || "", vipengele = f.getAll("vp");
+  if (orgId && !vipengele.length) return say("Weka tiki angalau kipengele kimoja.");
+  $("usave").disabled = true;
+  say("Inahifadhi…");
+  try {
+    auth2 ||= initializeAuth(initializeApp(app.options, "ongeza"), { persistence: inMemoryPersistence });
+    const email = f.get("email").trim().toLowerCase();
+    const { user } = await createUserWithEmailAndPassword(auth2, email, crypto.randomUUID());
+    try {
+      await setDoc(doc(db, "users", user.uid), {
+        jina: f.get("jina").trim(), simu: f.get("simu"), email: user.email, status: "active", roleId: f.get("role"),
+        orgId, tawiId: f.get("tawi") || "", vipengele, createdAt: serverTimestamp()
+      });
+    } catch (err) { await user.delete(); throw err; }
+    finally { await signOut(auth2).catch(() => {}); }
+    await sendPasswordResetEmail(auth, email);
+    $("uf").reset();
+    $("uf").hidden = true;
+    say("Ameongezwa. Ametumiwa email ya kuweka nenosiri.");
+  } catch (err) {
+    say(err.code === "auth/email-already-in-use" ? "Email hii imeshasajiliwa." : "Imeshindikana: " + (err.code || err.message));
+  }
+  $("usave").disabled = false;
+};
 
 onAuthStateChanged(auth, async user => {
   if (!user) return location.replace("./");
@@ -209,6 +358,7 @@ onAuthStateChanged(auth, async user => {
   try {
     const me = (await getDoc(doc(db, "users", user.uid))).data();
     if (me?.status !== "active" || !["OWNER", "TEAM"].includes(me.roleId)) return say("Ukurasa huu ni wa Owner na timu kuu.");
+    myRole = me.roleId;
     const names = (me.jina || user.email).trim().split(/\s+/);
     $("hi").textContent = "Karibu, " + names.at(-1);
     $("k").textContent = names[0][0].toUpperCase();
@@ -218,6 +368,7 @@ onAuthStateChanged(auth, async user => {
     $("toka").onclick = () => signOut(auth);
     $("reset").onclick = () => sendPasswordResetEmail(auth, user.email)
       .then(() => { $("who").textContent = "Kiungo kimetumwa kwenye email yako."; }, fail);
+    document.querySelector('[data-v="fin"]').hidden = me.roleId !== "OWNER";
     if (me.roleId === "OWNER") {
       $("money").hidden = false;
       cards("money", [["Mapato", 0, "#15803d"], ["Matumizi", 0, "#b3261e"], ["Deni", 0, "#d97706"], ["Salio", 0, "#2563eb"]]);
