@@ -23,7 +23,7 @@ window.NAV_MODULE = location.pathname.includes("usaidizi") ? "USAIDIZI"
   if (NAV_MODULE !== "TUITION") return;
   const owner = localStorage.getItem("role") === "OWNER";
   const items = [["nyumbani.html", "Nyumbani"], ["tuition.html", "Wanafunzi"], ["mahudhurio.html", "Mahudhurio"],
-    ["malipo.html", "Malipo", 1], ["matumizi.html", "Matumizi", 1], ["ratiba.html", "Ratiba"], ["watumishi.html?eneo=TUITION", "Watumishi", 1]];
+    ["malipo.html", "Malipo", 1], ["matumizi.html", "Matumizi", 1], ["ratiba.html", "Ratiba"], ["taarifaelimu.html", "Taarifa", 1], ["watumishi.html?eneo=TUITION", "Watumishi", 1]];
   const page = location.pathname.split("/").pop();
   const header = document.querySelector("header");
   header.style.textAlign = "center";
