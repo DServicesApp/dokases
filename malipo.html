@@ -23,7 +23,7 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 [hidden]{display:none!important}
 main{padding-top:4px}
 #msg{margin:4px 0}#msg:empty{display:none}
-.report{display:flex;gap:8px;align-items:center;margin:0}.report select{flex:1;min-width:0;padding:6px}
+.report{display:flex;gap:8px;align-items:center;margin:0}.report input{flex:1;min-width:0;padding:6px}
 #sum{margin:6px 0 0;font-weight:700}
 .link{display:block;width:auto;margin:8px auto;padding:4px;background:none;border:0;color:inherit;text-decoration:underline;font-weight:400}
 </style>
@@ -38,7 +38,7 @@ main{padding-top:4px}
 <p id="msg" role="status">Inapakia…</p>
 <div id="send"></div>
 <div id="app" hidden>
-  <label class="report">Mwezi wa ripoti<select id="month"></select></label>
+  <label class="report">Mwezi wa ripoti<input id="month" type="month"></label>
   <p id="sum"></p>
   <div class="two"><button type="button" id="t1">Michango</button><button type="button" id="t2">Malipo mengine</button></div>
   <form id="f" hidden>
@@ -245,9 +245,7 @@ const setTab = t => {
 $("month").onchange = () => { openId = null; showAll = false; draw(); };
 function report() {
   const now = iso().slice(0, 7), old = $("month").value || now;
-  const list = [...new Set([now, ...pays.map(p => String(p.tarehe).slice(0, 7))])].sort().reverse();
-  $("month").replaceChildren(...list.map(v => new Option(MONTHS[Number(v.slice(5)) - 1] + " " + v.slice(0, 4), v)));
-  $("month").value = list.includes(old) ? old : now;
+  $("month").value = old;
   const total = pays.filter(p => p.hali === "SAWA" && String(p.tarehe).startsWith($("month").value)).reduce((t, p) => t + Number(p.kiasi || 0), 0);
   $("sum").textContent = "Mapato " + money(total);
 }
