@@ -19,6 +19,9 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 .check{display:flex;gap:10px;align-items:center}
 .check input{width:auto}
 .item{background:var(--card);border-left:5px solid #f2b134;border-radius:7px;padding:12px;margin-top:8px}
+#send .item{cursor:pointer}
+#send a{display:none;color:inherit;font-weight:600;padding:6px 0}
+#send .open a{display:block}
 [hidden]{display:none}
 </style>
 <link rel="manifest" href="manifest.json">
@@ -110,12 +113,19 @@ function absentMessages(hali) {
     if (n.length === 12) for (const [title, href] of [["Tuma SMS", `sms:+${n}?body=`], ["Tuma WhatsApp", `https://wa.me/${n}?text=`]]) {
       const a = el("a", title);
       a.href = href + encodeURIComponent(text);
-      a.style.cssText = "display:block;color:inherit;font-weight:600;padding:6px 0";
       box.append(a);
     }
     return box;
   }));
 }
+// Gusa jina kufungua viungo vya ujumbe, gusa tena kufunga
+$("send").onclick = ev => {
+  const card = ev.target.closest(".item");
+  if (!card || ev.target.closest("a")) return;
+  const open = !card.classList.contains("open");
+  $("send").querySelectorAll(".item.open").forEach(c => c.classList.remove("open"));
+  card.classList.toggle("open", open);
+};
 $("date").onchange = $("cls").onchange = () => { dirty = false; $("send").replaceChildren(); say(""); draw(); };
 
 $("save").onclick = () => {

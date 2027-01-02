@@ -19,6 +19,10 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 .check{display:flex;gap:10px;align-items:center}
 .check input{width:auto}
 .item{background:var(--card);border-left:5px solid #f2b134;border-radius:7px;padding:12px;margin-top:8px}
+#hist .item{cursor:pointer}
+#hist .small{display:none}
+#hist .open .small{display:flex;gap:6px}
+.small button{flex:1 1 0!important;margin:8px 0 0!important;padding:5px 2px!important;font-size:13px!important}
 [hidden]{display:none}
 </style>
 <link rel="manifest" href="manifest.json">
@@ -65,7 +69,7 @@ const say = t => $("msg").textContent = t;
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const fail = e => say("Imeshindikana: " + (e.code || e.message));
 const money = n => "TSh " + Number(n || 0).toLocaleString("en-US");
-let me, uid, pays = [], costs = [];
+let me, uid, pays = [], costs = [], openId = null;
 const d = new Date();
 const iso = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
 $("date").value = iso;
@@ -76,7 +80,7 @@ function draw() {
   const total = list => list.filter(x => inMonth(x) && x.hali === "SAWA").reduce((s, x) => s + x.kiasi, 0);
   $("sum").textContent = `Mapato ${money(total(pays))} · Matumizi ${money(total(costs))} · Salio ${money(total(pays) - total(costs))}`;
   $("hist").replaceChildren(...costs.filter(inMonth).sort((a, b) => b.tarehe.localeCompare(a.tarehe)).map(c => {
-    const item = el("div", `${c.tarehe} · ${c.aina} · ${c.mlipwaji} · ${money(c.kiasi)} · ${c.hali}`, "item");
+    const item = el("div", `${c.tarehe} · ${c.aina} · ${c.mlipwaji} · ${money(c.kiasi)} · ${c.hali}`, "item" + (c.id === openId ? " open" : ""));
     const acts = [];
     const stamp = () => ({ updatedBy: uid, updatedAt: serverTimestamp() });
     if (c.hali === "SAWA") acts.push(["Futa kosa", "kosa", () => {
@@ -93,7 +97,16 @@ function draw() {
       if (c.hali !== "IMEFUTWA") return say("Bonyeza Futa kosa kwanza, ndipo ufute kabisa.");
       if (confirm("Futa kabisa? Hairudi.")) deleteDoc(doc(db, "expenses", c.id)).catch(fail);
     }]);
-    item.append(actionRow(acts));
+    const row = el("div", "", "small");
+    row.append(...actionRow(acts).querySelectorAll("button"));
+    item.append(row);
+    item.onclick = ev => {
+      if (ev.target.closest("button")) return;
+      const open = !item.classList.contains("open");
+      $("hist").querySelectorAll(".item.open").forEach(x => x.classList.remove("open"));
+      item.classList.toggle("open", open);
+      openId = open ? c.id : null;
+    };
     return item;
   }));
 }

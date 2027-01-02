@@ -175,7 +175,8 @@ function drawList() {
     (!$("fy").value || String(r.mwakaWaMasomo) === $("fy").value) &&
     (!$("fc").value || r.darasa === $("fc").value) &&
     (!$("fs").value || r.hali === $("fs").value) &&
-    [r.jinaLaKwanza, r.jinaLaKati, r.jinaLaMwisho, r.namba, ...(r.nambaZaZamani || []), r.simu1].join(" ").toLowerCase().includes(q));
+    [r.jinaLaKwanza, r.jinaLaKati, r.jinaLaMwisho, r.namba, ...(r.nambaZaZamani || []), r.simu1].join(" ").toLowerCase().includes(q))
+    .sort((a, b) => (b.namba || "").localeCompare(a.namba || "", "en", { numeric: true }));
   $("rows").replaceChildren(el("p", found.length + " wanafunzi"), ...found.map(r => {
     const item = el("div", `${r.namba || ""} · ${r.jinaLaKwanza || ""} ${r.jinaLaKati || ""} ${r.jinaLaMwisho || ""} · ${r.darasa} · ${(r.masomo || []).join(", ")} · ${r.simu1 || ""} · ${r.hali}${r.msajili ? " · Msajili: " + r.msajili : ""}`, "item");
     const acts = [];
@@ -465,6 +466,11 @@ document.head.append(make(`<style>
 #rows:not(.all) .item:nth-of-type(n+4),#subrows:not(.all) .item:nth-of-type(n+4),#classrows:not(.all) .item:nth-of-type(n+4){display:none}
 #rows>p{display:none}
 .small{display:flex;gap:6px}.small button{flex:1 1 0!important;margin:8px 0 0!important;padding:5px 2px!important;font-size:13px!important}
+:is(#rows,#subrows,#classrows) .item{cursor:pointer}
+:is(#rows,#subrows,#classrows) .item .small,:is(#rows,#subrows,#classrows) .item .msg,#rows .item>div>small{display:none}
+:is(#rows,#subrows,#classrows) .item.open .small{display:flex}
+#rows .item.open .msg{display:block}
+#rows .item.open>div>small{display:inline}
 </style>`));
 
 // Vichujio mstari mmoja + orodha fupi
@@ -524,6 +530,15 @@ function simple(card) {
 watch("rows", student);
 watch("subrows", simple);
 watch("classrows", simple);
+
+// Kadi zote zenye vitufe: gusa kufungua, gusa tena kufunga
+for (const id of ["rows", "subrows", "classrows"]) $(id).addEventListener("click", e => {
+  const card = e.target.closest(".item");
+  if (!card || e.target.closest("button, .msg")) return;
+  const open = !card.classList.contains("open");
+  $(id).querySelectorAll(".item.open").forEach(c => c.classList.remove("open"));
+  card.classList.toggle("open", open);
+});
 
 // Profile
 </script>

@@ -19,6 +19,10 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 .check{display:flex;gap:10px;align-items:center}
 .check input{width:auto}
 .item{background:var(--card);border-left:5px solid #f2b134;border-radius:7px;padding:12px;margin-top:8px}
+#rows .item{cursor:pointer}
+#rows .item .more{display:none}
+#rows .item.open .more{display:block}
+.small{display:flex;gap:6px}.small button{flex:1 1 0!important;margin:8px 0 0!important;padding:5px 2px!important;font-size:13px!important}
 [hidden]{display:none}
 </style>
 <link rel="manifest" href="manifest.json">
@@ -81,7 +85,7 @@ const $ = id => document.getElementById(id);
 const say = t => $("msg").textContent = t;
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const fail = e => say("Imeshindikana: " + (e.code || e.message));
-let uid, staff = [], editing = null;
+let uid, staff = [], editing = null, openId = null;
 const form = $("f"), f = form.elements;
 const boxes = [...form.querySelectorAll('[name="maeneo"]')];
 const fields = ["jinaLaKwanza","jinaLaKati","jinaLaMwisho","jinsi","simu","email","elimu","nafasi","masomo","tareheYaUsajili","hali","maelezo"];
@@ -103,17 +107,32 @@ const close = () => { editing = null; form.hidden = true; };
 $("new").onclick = () => { say(""); open_(null); };
 $("cancel").onclick = () => { say(""); close(); };
 
+function card(s) {
+  const item = el("div", "", "item" + (s.id === openId ? " open" : ""));
+  const line = el("div");
+  line.append(el("strong", [s.jinaLaKwanza, s.jinaLaKati, s.jinaLaMwisho].filter(Boolean).join(" ")), " · " + s.nafasi);
+  const row = el("div", "", "small");
+  row.append(...actionRow([["Hariri", "hariri", () => open_(s)],
+    ["Futa", "futa", () => confirm("Futa " + s.jinaLaKwanza + " " + s.jinaLaMwisho + "? Kama ameacha kazi, tumia INACTIVE.") && deleteDoc(doc(db, "staff", s.id)).catch(fail)]]).querySelectorAll("button"));
+  const more = el("div", "", "more");
+  more.append(el("small", `${s.maeneo.join(", ")} · ${s.simu} · ${s.hali}`), row);
+  item.append(el("small", s.namba), line, more);
+  item.onclick = e => {
+    if (e.target.closest("button")) return;
+    const open = !item.classList.contains("open");
+    $("rows").querySelectorAll(".item.open").forEach(c => c.classList.remove("open"));
+    item.classList.toggle("open", open);
+    openId = open ? s.id : null;
+  };
+  return item;
+}
+
 function draw() {
   const q = $("q").value.trim().toLowerCase();
   const found = staff.filter(s => (!$("area").value || s.maeneo.includes($("area").value)) &&
     [s.jinaLaKwanza, s.jinaLaKati, s.jinaLaMwisho, s.namba, s.simu].join(" ").toLowerCase().includes(q))
-    .sort((a, b) => a.namba.localeCompare(b.namba));
-  $("rows").replaceChildren(el("p", found.length + " watumishi"), ...found.map(s => {
-    const item = el("div", `${s.namba} · ${s.jinaLaKwanza} ${s.jinaLaMwisho} · ${s.nafasi} · ${s.maeneo.join(", ")} · ${s.simu} · ${s.hali}`, "item");
-    item.append(actionRow([["Hariri", "hariri", () => open_(s)],
-      ["Futa", "futa", () => confirm("Futa " + s.jinaLaKwanza + " " + s.jinaLaMwisho + "? Kama ameacha kazi, tumia INACTIVE.") && deleteDoc(doc(db, "staff", s.id)).catch(fail)]]));
-    return item;
-  }));
+    .sort((a, b) => (b.namba || "").localeCompare(a.namba || "", "en", { numeric: true }));
+  $("rows").replaceChildren(el("p", found.length + " watumishi"), ...found.map(card));
 }
 $("area").value = new URLSearchParams(location.search).get("eneo") || "";
 $("q").oninput = $("area").oninput = draw;
@@ -134,7 +153,6 @@ form.onsubmit = async e => {
   $("save").disabled = true;
   say("Inahifadhi…");
   try {
-    const counter = doc(db, "counters", "STAFF");
     const namba = await addStaff(data);
     say("Imehifadhiwa: " + namba);
     close();

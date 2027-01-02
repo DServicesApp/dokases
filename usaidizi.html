@@ -374,7 +374,7 @@ function card(r) {
     : [`${day(r.tarehe)} · ${money(r.kiasi)}`, r.maelezo];
   const top = el("div");
   top.append(...rows.map((t, i) => Object.assign(el("div", t, open ? "" : "cut"), { style: i ? "" : "font-weight:700" })));
-  top.onclick = () => { openId = open ? null : r.id; draw(); };
+  top.onclick = () => { openId = open ? null : r.id; msgId = null; draw(); };
   item.append(top);
   if (open) {
     const extra = tab === "maombi" ? [r.simu, r.eneo, r.maelezo, r.mtoa && "Mtoa huduma: " + provName(r.mtoa), r.gharama && "Gharama: " + money(r.gharama),
@@ -391,8 +391,10 @@ function card(r) {
   if (tab === "maombi") acts.push(["Ujumbe", () => { msgId = msgId === r.id ? null : r.id; draw(); }]);
   const bar = el("div", "", "acts");
   bar.append(...acts.map(([t, fn]) => Object.assign(el("button", t), { type: "button", onclick: fn })));
-  item.append(bar);
-  if (tab === "maombi" && msgId === r.id) item.append(...messages(r));
+  if (open) {
+    item.append(bar);
+    if (tab === "maombi" && msgId === r.id) item.append(...messages(r));
+  }
   return item;
 }
 function show(t) {

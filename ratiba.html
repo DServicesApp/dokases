@@ -19,6 +19,9 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 .check{display:flex;gap:10px;align-items:center}
 .check input{width:auto}
 .item{background:var(--card);border-left:5px solid #f2b134;border-radius:7px;padding:12px;margin-top:8px}
+:is(#rows,#periods) .item{cursor:pointer}
+:is(#rows,#periods) .item button{display:none;margin-top:8px;padding:5px;font-size:13px}
+:is(#rows,#periods) .item.open button{display:block}
 [hidden]{display:none}
 </style>
 <link rel="manifest" href="manifest.json">
@@ -141,6 +144,15 @@ $("view").onchange = draw;
 $("period").onchange = () => {
   const p = periods.find(x => x.id === $("period").value);
   if (p) { $("from").value = p.anza; $("to").value = p.mwisho; }
+};
+
+// Gusa maelezo kufungua vitufe, gusa tena kufunga
+for (const id of ["rows", "periods"]) $(id).onclick = ev => {
+  const card = ev.target.closest(".item");
+  if (!card || ev.target.closest("button")) return;
+  const open = !card.classList.contains("open");
+  $(id).querySelectorAll(".item.open").forEach(c => c.classList.remove("open"));
+  card.classList.toggle("open", open);
 };
 
 $("pf").onsubmit = ev => {

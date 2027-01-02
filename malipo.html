@@ -16,6 +16,11 @@ label{display:block;margin-top:10px}
 input,select,textarea,button{width:100%;padding:11px;font:inherit;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 .item{background:var(--card);border-left:5px solid #f2b134;border-radius:7px;padding:12px;margin-top:8px}
+#hist .item{cursor:pointer}
+#hist .small,#hist .msg{display:none}
+#hist .open .small{display:flex;gap:6px}
+#hist .open .msg{display:block;cursor:auto}
+.small button{flex:1 1 0!important;margin:8px 0 0!important;padding:5px 2px!important;font-size:13px!important}
 [hidden]{display:none}
 </style>
 <link rel="manifest" href="manifest.json">
@@ -67,7 +72,7 @@ const say = t => $("msg").textContent = t;
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const fail = e => say("Imeshindikana: " + (e.code || e.message));
 const money = n => "TSh " + Number(n || 0).toLocaleString("en-US");
-let me, uid, students = [], enrols = [], pays = [], deni = new Map();
+let me, uid, students = [], enrols = [], pays = [], deni = new Map(), openId = null;
 const today = new Date();
 const iso = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), String(today.getDate()).padStart(2, "0")].join("-");
 $("yr").value = today.getFullYear();
@@ -109,7 +114,7 @@ function draw() {
   $("debts").replaceChildren(...list.map(e => el("div", `${name(e)} · ${e.darasa} · ${status(e)}`, "item")));
   if (!list.length) $("debts").append(el("p", "Hakuna mwanafunzi mwenye mpango huu kwa mwaka huu."));
   $("hist").replaceChildren(...[...pays].sort((a, b) => b.tarehe.localeCompare(a.tarehe)).slice(0, 50).map(p => {
-    const item = el("div", `${p.tarehe} · ${p.jina} · ${p.aina} ${p.kipindi} ${p.mwaka} · ${money(p.kiasi)} · ${p.njia} · ${p.hali}`, "item");
+    const item = el("div", `${p.tarehe} · ${p.jina} · ${p.aina} ${p.kipindi} ${p.mwaka} · ${money(p.kiasi)} · ${p.njia} · ${p.hali}`, "item" + (p.id === openId ? " open" : ""));
     const acts = [];
     const stamp = () => ({ updatedBy: uid, updatedAt: serverTimestamp() });
     if (p.hali === "SAWA") acts.push(["Futa kosa", "kosa", () => {
@@ -126,9 +131,28 @@ function draw() {
       if (p.hali !== "IMEFUTWA") return say("Bonyeza Futa kosa kwanza, ndipo ufute kabisa.");
       if (confirm("Futa kabisa? Hairudi.")) deleteDoc(doc(db, "payments", p.id)).catch(fail);
     }]);
-    item.append(actionRow(acts));
-    if (p.hali === "SAWA") item.append(actionRow([["Ujumbe", "ujumbe", () =>
-      offer(phoneOf(p.studentId), payText(p.jina, p.aina, p.kiasi, p.kipindi, p.mwaka, p.tarehe, deni.get(p.studentId)))]]));
+    // Ujumbe unafunguka ndani ya kadi; ukiugusa tena unafunga
+    if (p.hali === "SAWA") acts.push(["Ujumbe", "ujumbe", () => {
+      const shown = item.querySelector(".msg");
+      if (shown) return shown.remove();
+      $("send").replaceChildren();
+      offer(phoneOf(p.studentId), payText(p.jina, p.aina, p.kiasi, p.kipindi, p.mwaka, p.tarehe, deni.get(p.studentId)));
+      if (!$("send").hasChildNodes()) return;
+      const box = el("div", "", "msg");
+      box.append(...$("send").childNodes);
+      item.append(box);
+      item.scrollIntoView({ block: "nearest" });
+    }]);
+    const row = el("div", "", "small");
+    row.append(...actionRow(acts).querySelectorAll("button"));
+    item.append(row);
+    item.onclick = ev => {
+      if (ev.target.closest("button, .msg")) return;
+      const open = !item.classList.contains("open");
+      $("hist").querySelectorAll(".item.open").forEach(c => c.classList.remove("open"));
+      item.classList.toggle("open", open);
+      openId = open ? p.id : null;
+    };
     return item;
   }));
 }
