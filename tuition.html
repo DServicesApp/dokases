@@ -56,8 +56,8 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
   <label>Simu 2<input name="simu2" type="tel"></label>
   <label>Msajili<input name="msajili" readonly></label>
   <label>Mwaka wa masomo<input name="mwakaWaMasomo" type="number" required></label>
-  <label>Mpango wa malipo<select name="mpangoWaMalipo"><option>MWEZI</option><option>MWAKA</option></select></label>
-  <label>Ada (kwa kipindi cha mpango)<input name="ada" type="number" min="0"></label>
+  <label>Mpango wa malipo<select name="mpangoWaMalipo"><option>MWEZI</option><option>MADA</option></select></label>
+  <label>Ada kwa mwezi (mpango wa MADA: acha wazi)<input name="ada" type="number" min="0"></label>
   <label>Eneo la mafunzo<select name="eneoLaMafunzo"><option>KITUONI</option><option>NYUMBANI</option></select></label>
   <label>Kipindi<select name="kipindi"><option>KIPINDI CHA MASOMO</option><option>KIPINDI CHA LIKIZO</option><option>VIPINDI VYOTE</option></select></label>
   <label>Maelezo<textarea name="maelezo"></textarea></label>
@@ -85,6 +85,13 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
   <div id="subrows"></div>
   <form id="cf"><label>Darasa jipya<input id="cn" required></label><button>Ongeza</button></form>
   <div id="classrows"></div>
+  <form id="tf"><p><strong>Mada na bei</strong></p>
+    <label>Somo<select id="ts" required></select></label>
+    <label>Darasa<select id="tc" required></select></label>
+    <label>Jina la mada<input id="tn" required></label>
+    <label>Bei (TSh)<input id="tb" type="number" min="1" required></label>
+    <button>+ Ongeza mada</button></form>
+  <div id="toprows"></div>
 </section>
 </div>
 </main>
@@ -221,6 +228,31 @@ function listRow(col, field, x, all) {
   item.append(actionRow(acts));
   return item;
 }
+function drawTopics() {
+  options($("ts"), "Chagua somo", subjects.filter(s => s.status === "active").map(s => s.jina));
+  options($("tc"), "Chagua darasa", classNames);
+  $("toprows").replaceChildren(...subjects.flatMap(s => (s.mada || []).map(t => {
+    const item = el("div", "", "item"), bar = el("div", "", "small");
+    const save = mada => updateDoc(doc(db, "subjects", s.id), { mada }).catch(fail);
+    const button = (text, fn) => Object.assign(el("button", text), { type: "button", onclick: ev => { ev.stopPropagation(); fn(); } });
+    if (perm.hariri) bar.append(button("Hariri bei", () => {
+      const bei = Number(prompt("Bei mpya (TSh)", t.bei));
+      if (bei > 0) save(s.mada.map(x => x.id === t.id ? { ...x, bei } : x));
+    }), button("Futa", () => confirm("Futa mada hii?") && save(s.mada.filter(x => x.id !== t.id))));
+    bar.style.display = "none";
+    item.append(el("div", `${s.jina} · ${t.darasa} · ${t.jina} · TSh ${Number(t.bei).toLocaleString("en-US")}`), bar);
+    item.onclick = () => bar.style.display = bar.style.display === "none" ? "flex" : "none";
+    return item;
+  })));
+}
+$("tf").onsubmit = e => {
+  e.preventDefault();
+  const s = subjects.find(x => x.jina === $("ts").value);
+  if (!s) return say("Chagua somo.");
+  updateDoc(doc(db, "subjects", s.id), { mada: arrayUnion({ id: Date.now().toString(36), darasa: $("tc").value, jina: $("tn").value.trim(), bei: Number($("tb").value) }) }).catch(fail);
+  $("tn").value = $("tb").value = "";
+  say("Mada imeongezwa.");
+};
 function drawSubjects() {
   subjects.sort((a, b) => a.jina.localeCompare(b.jina));
   const ticked = new Set([...document.querySelectorAll("#picks input:checked")].map(i => i.value));
@@ -231,6 +263,7 @@ function drawSubjects() {
     return label;
   }));
   $("subrows").replaceChildren(...subjects.map(x => listRow("subjects", "masomo", x, subjects)));
+  drawTopics();
 }
 
 let classNames = [];
@@ -239,6 +272,7 @@ function drawClasses(rows) {
   classNames = rows.filter(c => c.status === "active").map(c => c.jina);
   options($("darasa"), "Chagua darasa", classNames);
   $("classrows").replaceChildren(...rows.map(x => listRow("classes", "darasa", x, rows)));
+  drawTopics();
 }
 
 $("cf").onsubmit = e => {
@@ -356,9 +390,10 @@ $("file").onchange = async () => {
       },
       namba: r.NAUSAJILI || "",
       year: {
+        ...(Number((r.ADA || "").replace(/,/g, "")) ? { ada: Number(r.ADA.replace(/,/g, "")) } : {}),
         mwakaWaMasomo: year, umri: Number(r.UMRI) || null, darasa: r.DARASA || "",
         masomo: (r.MASOMO || "").split(/[,;\/]/).map(m => m.trim()).filter(Boolean),
-        mpangoWaMalipo: r.MPANGOMALIPO || "", eneoLaMafunzo: r.ENEOLAMAFUNZO || "", kipindi: r.KIPINDI || "",
+        mpangoWaMalipo: /MADA/i.test(r.MPANGOMALIPO || "") ? "MADA" : "MWEZI", eneoLaMafunzo: r.ENEOLAMAFUNZO || "", kipindi: r.KIPINDI || "",
         maelezo: r.MAELEZO || "", msajili: r.MSAJILI || "", tareheYaUsajiliAwali: r.TAREHEYAUSAJILI || "",
         hali: /INACTIVE|AMEACHA|HAFAI|AMEFUTWA|AMEHITIMU|AMEMALIZA/i.test(r.HALI || "") ? "INACTIVE" : "ACTIVE"
       }
@@ -434,7 +469,7 @@ onAuthStateChanged(auth, async user => {
     if (!perm.ona) return say("Huna ruhusa ya Tuition.");
     $("app").hidden = false;
     document.querySelector('[data-v="form"]').hidden = !perm.ongeza;
-    $("sf").hidden = $("cf").hidden = !perm.ongeza;
+    $("sf").hidden = $("cf").hidden = $("tf").hidden = !perm.ongeza;
     document.querySelector('[data-v="imp"]').hidden = !perm.ongeza;
     document.querySelector('[data-v="roll"]').hidden = !perm.ongeza;
     say("");

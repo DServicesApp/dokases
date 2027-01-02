@@ -16,12 +16,11 @@ label{display:block;margin-top:10px}
 input,select,textarea,button{width:100%;padding:11px;font:inherit;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 .item{background:var(--card);border-left:5px solid #f2b134;border-radius:7px;padding:12px;margin-top:8px}
-#hist .item{cursor:pointer}
-#hist .small,#hist .msg{display:none}
-#hist .open .small{display:flex;gap:6px}
-#hist .open .msg{display:block;cursor:auto}
-.small button{flex:1 1 0!important;margin:8px 0 0!important;padding:5px 2px!important;font-size:13px!important}
-[hidden]{display:none}
+.two{display:flex;gap:8px}.two>*{flex:1 1 0;min-width:0}
+.line{display:flex;justify-content:space-between;gap:8px}
+.mwezi{display:flex;gap:6px;align-items:center;margin-top:6px}.mwezi span{flex:1}.mwezi input{width:110px}.mwezi button{width:auto;margin:0}
+.on{background:#b26a00}
+[hidden]{display:none!important}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -34,22 +33,34 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 <p id="msg" role="status">Inapakia…</p>
 <div id="send"></div>
 <div id="app" hidden>
-  <label>Mwaka<input id="yr" type="number"></label>
-  <label>Mpango<select id="plan"><option>MWEZI</option><option>MWAKA</option></select></label>
-  <label>Kipindi<select id="period"></select></label>
-  <form id="f">
-    <label>Mwanafunzi<select id="who" required></select></label>
-    <label>Ada ya kipindi kimoja (TSh)<input id="ada" type="number" min="1"></label>
-    <p id="bal"></p>
-    <label>Aina<select id="type"><option>ADA</option><option>FOMU</option><option>MENGINE</option></select></label>
-    <label>Kiasi (TSh)<input id="amt" type="number" min="1" required></label>
+  <div class="two"><button type="button" id="t1">Michango</button><button type="button" id="t2">Malipo mengine</button></div>
+  <button type="button" id="new">+ Malipo</button>
+  <form id="f" hidden>
     <label>Tarehe<input id="date" type="date" required></label>
-    <label>Njia<select id="way"><option>TASLIMU</option><option>SIMU</option><option>BENKI</option></select></label>
-    <label>Risiti / maelezo<input id="note"></label>
-    <button>Hifadhi malipo</button>
+    <div id="mich">
+      <label>Darasa<select id="cls"></select></label>
+      <label>Jina la mwanafunzi<select id="who"></select></label>
+      <p id="bal"></p>
+      <label id="adaBox" hidden>Ada kwa mwezi (TSh)<input id="ada" type="number" min="1"></label>
+      <label>Mchango<select id="type"><option value="ADA">Ada</option><option value="FOMU">Fomu</option><option value="SARE">Sare</option><option value="MENGINE">Mingine</option></select></label>
+    </div>
+    <label id="payerBox">Jina la mlipaji<input id="payer"></label>
+    <div id="madaBox" hidden>
+      <label>Mada anayodaiwa<select id="topic"></select></label>
+      <p id="tinfo"></p>
+      <button type="button" id="drop" hidden>Ondoa mada hii</button>
+      <label>Ongeza mada kwa mwanafunzi<select id="newTopic"></select></label>
+      <button type="button" id="give">+ Ongeza mada</button>
+    </div>
+    <div id="months"><p>Malipo kwa ajili ya</p><div id="mlist"></div><button type="button" id="add">+ Ongeza mwezi</button><p><strong id="total"></strong></p></div>
+    <label id="amtBox">Kiasi (TSh)<input id="amt" type="number" min="1"></label>
+    <label>Njia ya malipo<select id="way"></select></label>
+    <label><span id="noteLabel"></span><input id="note"></label>
+    <label>Mtumishi<input id="staff" readonly></label>
+    <div class="two"><button id="save">Hifadhi</button><button type="button" id="cancel">Ghairi</button></div>
   </form>
-  <h2>Hali ya ada</h2><div id="debts"></div>
-  <h2>Historia</h2><div id="hist"></div>
+  <h2>Rekodi</h2><div id="hist"></div>
+  <details><summary>Hali ya ada</summary><div id="debts"></div></details>
 </div>
 </main>
 <script src="nav.js"></script>
@@ -58,7 +69,8 @@ const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
 const { initializeApp } = await import(base + "app.js");
 const { getAuth, onAuthStateChanged } = await import(base + "auth.js");
 const { initializeFirestore, deleteDoc, arrayUnion, persistentLocalCache, doc, getDoc, collection, onSnapshot, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
-const { hesabu } = await import("./ada.js");
+const { runTransaction } = await import(base + "firestore.js");
+const { hesabu, ratibaYaAda } = await import("./ada.js?v=3");
 const app = initializeApp({
   apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
   authDomain: "dokases-f8d9c.firebaseapp.com",
@@ -72,120 +84,218 @@ const say = t => $("msg").textContent = t;
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const fail = e => say("Imeshindikana: " + (e.code || e.message));
 const money = n => "TSh " + Number(n || 0).toLocaleString("en-US");
-let me, uid, students = [], enrols = [], pays = [], deni = new Map(), openId = null;
-const today = new Date();
-const iso = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), String(today.getDate()).padStart(2, "0")].join("-");
-$("yr").value = today.getFullYear();
-$("date").value = iso;
+const NJIA = ["TASLIMU", "LIPA NAMBA", "M-PESA", "MIX BY YAS", "AIRTEL MONEY", "HALOPESA", "BENKI"];
+const MONTHS = ["Januari","Februari","Machi","Aprili","Mei","Juni","Julai","Agosti","Septemba","Oktoba","Novemba","Desemba"];
+let subjects = [], me, uid, students = [], enrols = [], pays = [], tab = "MICHANGO", openId = null, showAll = false, count = 1, lastAmt = null;
+const iso = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); };
+const dmy = t => String(t || "").split("-").reverse().join("/");
+const label = m => MONTHS[m.date.getMonth()] + " " + m.date.getFullYear();
+const name = id => { const s = students.find(x => x.id === id) || {}; return [s.jinaLaKwanza, s.jinaLaKati, s.jinaLaMwisho].filter(Boolean).join(" "); };
+const mine = id => enrols.filter(e => e.studentId === id).sort((a, b) => a.mwakaWaMasomo - b.mwakaWaMasomo);
+const active = () => [...new Set(enrols.map(e => e.studentId))].map(id => mine(id).at(-1)).filter(e => e.hali === "ACTIVE")
+  .sort((a, b) => name(a.studentId).localeCompare(name(b.studentId)));
+const debtOf = (id, list = enrols, p = pays) => hesabu(list, p).find(x => x.studentId === id)?.deni;
+const picked = () => active().find(e => e.studentId === $("who").value);
 
-const debtMap = (e, p) => new Map(hesabu(e, p).map(x => [x.studentId, x.deni]));
-
-function periods() {
-  const list = $("plan").value === "MWAKA" ? ["Mwaka mzima"]
-    : ["Januari","Februari","Machi","Aprili","Mei","Juni","Julai","Agosti","Septemba","Oktoba","Novemba","Desemba"];
-  $("period").replaceChildren(...list.map(p => new Option(p)));
-  if ($("plan").value === "MWEZI") $("period").selectedIndex = today.getMonth();
+// Miezi ambayo bado haijalipwa kikamilifu
+function unpaid() {
+  const e = picked();
+  if (!e) return [];
+  const ada = Number($("ada").value);
+  return ratibaYaAda(mine(e.studentId).map(x => x.id === e.id && ada ? { ...x, ada } : x), pays).filter(m => m.salio > 0 && !m.madaId);
 }
-const name = e => {
-  const s = students.find(x => x.id === e.studentId) || {};
-  return [s.jinaLaKwanza, s.jinaLaKati, s.jinaLaMwisho].filter(Boolean).join(" ");
-};
-// MUHULA ya zamani inahesabiwa kama MWEZI
-const current = () => enrols.filter(e => e.hali === "ACTIVE" && String(e.mwakaWaMasomo) === $("yr").value &&
-  (e.mpangoWaMalipo === "MWAKA" ? "MWAKA" : "MWEZI") === $("plan").value).sort((a, b) => name(a).localeCompare(name(b)));
-function status(e) {
-  const d = deni.get(e.studentId);
-  if (d > 0) return "Deni la jumla " + money(d);
-  if (!e.ada) return "Ada haijawekwa";
-  return d === 0 ? "Hana deni" : "Si Active sasa";
+function chosen() {
+  const list = unpaid().slice(0, count);
+  return list.map((m, i) => ({ ...m, kiasi: i === list.length - 1 && lastAmt !== null ? lastAmt : m.salio }));
+}
+function total() { $("total").textContent = "Jumla: " + money(chosen().reduce((s, m) => s + m.kiasi, 0)); }
+function months() {
+  const list = chosen();
+  $("mlist").replaceChildren(...list.map((m, i) => {
+    const row = el("div", "", "mwezi"), last = i === list.length - 1;
+    row.append(el("span", label(m)));
+    if (!last) row.append(el("strong", money(m.kiasi)));
+    else {
+      const input = Object.assign(el("input"), { type: "number", min: 1, max: m.salio, value: m.kiasi });
+      input.oninput = () => { lastAmt = Number(input.value); total(); };
+      row.append(input);
+      if (i) row.append(Object.assign(el("button", "✕"), { type: "button", onclick: () => { count--; lastAmt = null; months(); } }));
+    }
+    return row;
+  }));
+  $("add").hidden = unpaid().length <= list.length;
+  total();
+}
+const isMada = () => picked()?.mpangoWaMalipo === "MADA";
+const owed = () => picked() ? ratibaYaAda(mine($("who").value), pays).filter(m => m.madaId && m.salio > 0) : [];
+const catalogue = () => subjects.flatMap(s => (s.mada || []).map(t => ({ ...t, jina: s.jina + " - " + t.jina })));
+function info() {
+  const t = owed().find(m => m.madaId === $("topic").value);
+  $("tinfo").textContent = t ? `Bei ${money(t.ada)} · Amelipa ${money(t.ada - t.salio)} · Bado ${money(t.salio)}` : "Hakuna mada anayodaiwa.";
+  $("drop").hidden = !t || t.salio !== t.ada;
+}
+function topics() {
+  const e = picked(), old = $("topic").value, list = owed();
+  $("topic").replaceChildren(...list.map(m => new Option(m.jina, m.madaId)));
+  if (list.some(m => m.madaId === old)) $("topic").value = old;
+  const has = new Set((e?.mada || []).map(t => t.id));
+  $("newTopic").replaceChildren(new Option("Chagua mada", ""), ...catalogue().filter(t => t.darasa === e?.darasa && !has.has(t.id)).map(t => new Option(`${t.jina} (${money(t.bei)})`, t.id)));
+  info();
+}
+function form() {
+  const mich = tab === "MICHANGO", ada = mich && $("type").value === "ADA", e = picked();
+  $("mich").hidden = !mich;
+  $("payerBox").hidden = mich;
+  $("payer").required = !mich;
+  $("who").required = mich;
+  const mada = ada && isMada();
+  $("madaBox").hidden = !mada;
+  $("months").hidden = !ada || mada;
+  $("amtBox").hidden = ada && !mada;
+  $("amt").required = !ada || mada;
+  $("noteLabel").textContent = !mich ? "Malipo kwa ajili ya" : "Risiti / maelezo";
+  $("note").required = !mich || $("type").value === "MENGINE";
+  $("adaBox").hidden = !(ada && e && !e.ada && !mada);
+  $("bal").textContent = e ? `${isMada() ? "Mpango wa MADA" : "Ada " + (e.ada ? money(e.ada) : "haijawekwa")} · Deni ${money(debtOf(e.studentId))}` : "";
+  if (mada) topics(); else months();
+}
+function names() {
+  const old = $("who").value;
+  const list = active().filter(e => !$("cls").value || e.darasa === $("cls").value);
+  $("who").replaceChildren(new Option("Chagua mwanafunzi", ""), ...list.map(e => new Option(name(e.studentId), e.studentId)));
+  $("who").value = list.some(e => e.studentId === old) ? old : "";
+}
+function reset() {
+  $("f").reset();
+  $("date").value = iso();
+  $("staff").value = me.jina || "";
+  $("ada").value = "";
+  count = 1; lastAmt = null;
+  names(); form();
+}
+function ways(select, value) {
+  select.replaceChildren(...[...new Set([...NJIA, value || "TASLIMU"])].map(v => new Option(v)));
+  select.value = value || "TASLIMU";
 }
 
-function picked() {
-  const e = enrols.find(x => x.id === $("who").value);
-  $("ada").value = e?.ada || "";
-  $("bal").textContent = e ? status(e) : "";
+function record(p) {
+  const item = el("div", "", "item"), open = openId === p.id, top = el("div"), line = el("div", "", "line");
+  line.append(el("span", p.jina), el("strong", money(p.kiasi)));
+  top.append(el("small", `${p.namba || "—"} · ${dmy(p.tarehe)}${p.hali === "SAWA" ? "" : " · IMEFUTWA"}`), line);
+  top.style.cursor = "pointer";
+  top.onclick = () => { openId = open ? null : p.id; draw(); };
+  item.append(top);
+  if (!open) return item;
+  item.append(el("div", p.studentId ? `${p.aina} ${p.kipindi || ""}` : "Malipo mengine"), el("div", "Mtumishi: " + (p.mpokeaji || "")));
+  if (p.hali !== "SAWA") { item.append(el("div", "Sababu: " + (p.sababu || ""))); return item; }
+  const field = (text, input) => { const l = el("label", text); l.append(input); item.append(l); return input; };
+  const date = field("Tarehe", Object.assign(el("input"), { type: "date", value: p.tarehe }));
+  const amt = field("Kiasi (TSh)", Object.assign(el("input"), { type: "number", min: 1, value: p.kiasi }));
+  const way = field("Njia ya malipo", el("select"));
+  ways(way, p.njia);
+  const note = field("Risiti / maelezo", Object.assign(el("input"), { value: p.maelezo || "" }));
+  const stamp = { updatedBy: uid, updatedAt: serverTimestamp() };
+  const button = (text, fn) => Object.assign(el("button", text), { type: "button", onclick: fn });
+  const bar = el("div", "", "two");
+  bar.append(button("Hifadhi", () => {
+    if (!(Number(amt.value) > 0) || !date.value) return say("Jaza tarehe na kiasi.");
+    updateDoc(doc(db, "payments", p.id), { tarehe: date.value, kiasi: Number(amt.value), njia: way.value, maelezo: note.value.trim(),
+      historia: arrayUnion({ tarehe: p.tarehe, kiasi: p.kiasi, njia: p.njia, maelezo: p.maelezo || "", by: uid, at: new Date().toISOString() }), ...stamp }).catch(fail);
+    say("Imehifadhiwa.");
+  }), button("Futa", () => {
+    const sababu = prompt("Sababu ya kufuta?")?.trim();
+    if (sababu) updateDoc(doc(db, "payments", p.id), { hali: "IMEFUTWA", sababu, ...stamp }).catch(fail);
+  }));
+  if (p.studentId) bar.append(button("Ujumbe", () => offer(phoneOf(p.studentId),
+    message(p.jina, [`${p.aina} ${p.kipindi || ""}: ${money(p.kiasi)}`], p.kiasi, p.tarehe, debtOf(p.studentId)))));
+  item.append(bar);
+  return item;
 }
 function draw() {
-  deni = debtMap(enrols, pays);
-  const list = current(), old = $("who").value;
-  $("who").replaceChildren(new Option("Chagua mwanafunzi", ""), ...list.map(e => new Option(name(e) + " · " + e.darasa, e.id)));
-  $("who").value = list.some(e => e.id === old) ? old : "";
-  picked();
-  $("debts").replaceChildren(...list.map(e => el("div", `${name(e)} · ${e.darasa} · ${status(e)}`, "item")));
-  if (!list.length) $("debts").append(el("p", "Hakuna mwanafunzi mwenye mpango huu kwa mwaka huu."));
-  $("hist").replaceChildren(...[...pays].sort((a, b) => b.tarehe.localeCompare(a.tarehe)).slice(0, 50).map(p => {
-    const item = el("div", `${p.tarehe} · ${p.jina} · ${p.aina} ${p.kipindi} ${p.mwaka} · ${money(p.kiasi)} · ${p.njia} · ${p.hali}`, "item" + (p.id === openId ? " open" : ""));
-    const acts = [];
-    const stamp = () => ({ updatedBy: uid, updatedAt: serverTimestamp() });
-    if (p.hali === "SAWA") acts.push(["Futa kosa", "kosa", () => {
-      const sababu = prompt("Sababu ya kufuta?")?.trim();
-      if (sababu) updateDoc(doc(db, "payments", p.id), { hali: "IMEFUTWA", sababu, ...stamp() }).catch(fail);
-    }], ["Hariri", "hariri", () => {
-      const kiasi = Number(prompt("Kiasi sahihi (TSh)", p.kiasi));
-      if (!(kiasi > 0)) return;
-      const maelezo = prompt("Maelezo", p.maelezo || "");
-      if (maelezo === null) return;
-      updateDoc(doc(db, "payments", p.id), { kiasi, maelezo: maelezo.trim(), historia: arrayUnion({ kiasi: p.kiasi, maelezo: p.maelezo || "", by: uid, at: new Date().toISOString() }), ...stamp() }).catch(fail);
-    }]);
-    acts.push(["Futa", "futa", () => {
-      if (p.hali !== "IMEFUTWA") return say("Bonyeza Futa kosa kwanza, ndipo ufute kabisa.");
-      if (confirm("Futa kabisa? Hairudi.")) deleteDoc(doc(db, "payments", p.id)).catch(fail);
-    }]);
-    // Ujumbe unafunguka ndani ya kadi; ukiugusa tena unafunga
-    if (p.hali === "SAWA") acts.push(["Ujumbe", "ujumbe", () => {
-      const shown = item.querySelector(".msg");
-      if (shown) return shown.remove();
-      $("send").replaceChildren();
-      offer(phoneOf(p.studentId), payText(p.jina, p.aina, p.kiasi, p.kipindi, p.mwaka, p.tarehe, deni.get(p.studentId)));
-      if (!$("send").hasChildNodes()) return;
-      const box = el("div", "", "msg");
-      box.append(...$("send").childNodes);
-      item.append(box);
-      item.scrollIntoView({ block: "nearest" });
-    }]);
-    const row = el("div", "", "small");
-    row.append(...actionRow(acts).querySelectorAll("button"));
-    item.append(row);
-    item.onclick = ev => {
-      if (ev.target.closest("button, .msg")) return;
-      const open = !item.classList.contains("open");
-      $("hist").querySelectorAll(".item.open").forEach(c => c.classList.remove("open"));
-      item.classList.toggle("open", open);
-      openId = open ? p.id : null;
-    };
-    return item;
-  }));
+  $("t1").className = tab === "MICHANGO" ? "on" : "";
+  $("t2").className = tab === "MICHANGO" ? "" : "on";
+  const list = pays.filter(p => !!p.studentId === (tab === "MICHANGO"))
+    .sort((a, b) => b.tarehe.localeCompare(a.tarehe) || String(b.namba || "").localeCompare(String(a.namba || "")));
+  $("hist").replaceChildren(...list.slice(0, showAll ? list.length : 3).map(record));
+  if (!list.length) $("hist").append(el("p", "Hakuna rekodi"));
+  if (list.length > 3) $("hist").append(Object.assign(el("button", showAll ? "Fupisha" : `Zaidi… (${list.length})`), { type: "button", onclick: () => { showAll = !showAll; draw(); } }));
 }
-$("plan").onchange = () => { periods(); draw(); };
-$("period").onchange = $("yr").onchange = draw;
-$("who").onchange = picked;
+function refresh() {
+  const old = $("cls").value;
+  const classes = [...new Set(active().map(e => e.darasa))].sort();
+  $("cls").replaceChildren(new Option("Madarasa yote", ""), ...classes.map(c => new Option(c)));
+  $("cls").value = classes.includes(old) ? old : "";
+  names(); form();
+  $("debts").replaceChildren(...active().map(e => el("div", `${name(e.studentId)} · ${e.darasa} · Deni ${money(debtOf(e.studentId))}`, "item")));
+  if (!$("hist").contains(document.activeElement)) draw();
+}
+const setTab = t => { tab = t; openId = null; showAll = false; $("f").hidden = true; draw(); };
+$("t1").onclick = () => setTab("MICHANGO");
+$("t2").onclick = () => setTab("MENGINE");
+$("new").onclick = () => { say(""); $("send").replaceChildren(); reset(); $("f").hidden = false; };
+$("cancel").onclick = () => $("f").hidden = true;
+$("cls").onchange = () => { names(); count = 1; lastAmt = null; $("ada").value = ""; form(); };
+$("who").onchange = () => { count = 1; lastAmt = null; $("ada").value = ""; form(); };
+$("type").onchange = form;
+$("topic").onchange = info;
+$("give").onclick = () => {
+  const e = picked(), t = catalogue().find(x => x.id === $("newTopic").value);
+  if (!t) return say("Chagua mada ya kuongeza.");
+  updateDoc(doc(db, "enrollments", e.id), { mada: arrayUnion({ id: t.id, jina: t.jina, bei: t.bei, tarehe: iso() }) }).catch(fail);
+};
+$("drop").onclick = () => {
+  const e = picked();
+  if (confirm("Ondoa mada hii?")) updateDoc(doc(db, "enrollments", e.id), { mada: e.mada.filter(t => t.id !== $("topic").value) }).catch(fail);
+};
+$("ada").oninput = () => { lastAmt = null; months(); };
+$("add").onclick = () => { count++; lastAmt = null; months(); };
 
-$("f").onsubmit = ev => {
+$("f").onsubmit = async ev => {
   ev.preventDefault();
-  const e = enrols.find(x => x.id === $("who").value);
-  if (!e) return say("Chagua mwanafunzi.");
-  const ada = Number($("ada").value), kiasi = Number($("amt").value), aina = $("type").value;
-  if (aina === "ADA" && !ada) return say("Andika ada ya kipindi.");
-  const row = {
-    enrollmentId: e.id, studentId: e.studentId, jina: name(e), aina, kiasi,
-    kipindi: $("period").value, mwaka: Number($("yr").value), tarehe: $("date").value,
-    njia: $("way").value, maelezo: $("note").value.trim(), hali: "SAWA",
-    mpokeajiId: uid, mpokeaji: me.jina || ""
+  const mich = tab === "MICHANGO", e = mich ? picked() : null, aina = mich ? $("type").value : "NYINGINE";
+  if (mich && !e) return say("Chagua mwanafunzi.");
+  const base = {
+    moduleId: "TUITION", aina, jina: e ? name(e.studentId) : $("payer").value.trim(), tarehe: $("date").value,
+    mwaka: Number($("date").value.slice(0, 4)), njia: $("way").value, maelezo: $("note").value.trim(),
+    hali: "SAWA", mpokeajiId: uid, mpokeaji: me.jina || "", ...(e ? { studentId: e.studentId, enrollmentId: e.id } : {})
   };
-  // hesabu kabla ya kuandika, malipo yasihesabiwe mara mbili
-  const after = debtMap(enrols.map(x => x.id === e.id && ada ? { ...x, ada } : x), [...pays, row]).get(e.studentId);
-  if (ada && ada !== e.ada) updateDoc(doc(db, "enrollments", e.id), { ada }).catch(fail);
-  setDoc(doc(collection(db, "payments")), { ...row, createdAt: serverTimestamp() }).catch(fail);
-  $("amt").value = $("note").value = "";
+  let rows;
+  if (aina === "ADA" && isMada()) {
+    const t = owed().find(m => m.madaId === $("topic").value), kiasi = Number($("amt").value);
+    if (!t) return say("Ongeza mada kwanza.");
+    if (!(kiasi > 0) || kiasi > t.salio) return say("Kiasi kisizidi kinachodaiwa kwa mada hii.");
+    rows = [{ ...base, enrollmentId: t.enrollmentId, madaId: t.madaId, kiasi, kipindi: "Mada: " + t.jina }];
+  } else if (aina === "ADA") {
+    const list = chosen();
+    if (!list.length) return say("Weka ada kwa mwezi, au hakuna mwezi unaodaiwa.");
+    if (list.some(m => !(m.kiasi > 0) || m.kiasi > m.salio)) return say("Kiasi cha mwezi wa mwisho kisizidi kinachodaiwa.");
+    rows = list.map(m => ({ ...base, enrollmentId: m.enrollmentId, kiasi: m.kiasi, kipindi: label(m), mwakaWaAda: m.date.getFullYear() }));
+  } else rows = [{ ...base, kiasi: Number($("amt").value), kipindi: "" }];
+  const ada = Number($("ada").value);
+  const newEnrols = ada && e && !e.ada ? enrols.map(x => x.id === e.id ? { ...x, ada } : x) : enrols;
+  const after = e ? debtOf(e.studentId, newEnrols, [...pays, ...rows]) : undefined;
+  const refs = rows.map(() => doc(collection(db, "payments")));
+  $("save").disabled = true;
+  try {
+    if (navigator.onLine) {
+      const year = base.mwaka, counter = doc(db, "counters", "MALIPO_" + year);
+      await runTransaction(db, async tx => {
+        const last = (await tx.get(counter)).data()?.last || 0;
+        tx.set(counter, { last: last + rows.length });
+        rows.forEach((r, i) => tx.set(refs[i], { ...r, namba: `MP-${year}-${String(last + i + 1).padStart(4, "0")}`, createdAt: serverTimestamp() }));
+      });
+    } else rows.forEach((r, i) => setDoc(refs[i], { ...r, createdAt: serverTimestamp() }).catch(fail));
+    if (newEnrols !== enrols) updateDoc(doc(db, "enrollments", e.id), { ada }).catch(fail);
+  } catch (err) { return fail(err); }
+  finally { $("save").disabled = false; }
+  $("f").hidden = true;
   say("Malipo yamehifadhiwa.");
-  offer(phoneOf(e.studentId), payText(row.jina, aina, kiasi, row.kipindi, row.mwaka, row.tarehe, after));
+  const sum = rows.reduce((s, r) => s + r.kiasi, 0);
+  if (e) offer(phoneOf(e.studentId), message(base.jina, rows.map(r => `${r.aina} ${r.kipindi}: ${money(r.kiasi)}`), sum, base.tarehe, after));
 };
 
-function payText(jina, aina, kiasi, kipindi, mwaka, tarehe, d) {
-  const lines = [`Tumepokea ${money(kiasi)} ya ${jina}.`, `${aina}: ${kipindi} ${mwaka}`];
-  if (aina === "ADA" && d !== undefined) lines.push(d > 0 ? "Deni la jumla: " + money(d) : "Hakuna deni la ada.");
-  lines.push("Tarehe: " + tarehe.split("-").reverse().join("/"), "Asante.");
-  return HEAD + lines.join("\n");
+function message(jina, lines, kiasi, tarehe, d) {
+  return HEAD + [`Tumepokea ${money(kiasi)} ya ${jina}.`, ...lines, ...(d === undefined ? [] : [d > 0 ? "Deni la ada: " + money(d) : "Hakuna deni la ada."]), "Tarehe: " + dmy(tarehe), "Asante."].join("\n");
 }
 const phoneOf = id => students.find(x => x.id === id)?.simu1;
 const HEAD = "DOKASE EDUCATION SERVICES\nTUITION\n";
@@ -212,11 +322,13 @@ onAuthStateChanged(auth, async user => {
     if (me.roleId !== "OWNER") return say("Malipo yanaonekana kwa mmiliki tu.");
     $("app").hidden = false;
     say("");
-    periods();
-    const listen = (n, use) => onSnapshot(collection(db, n), snap => { use(snap.docs.map(x => ({ id: x.id, ...x.data() }))); draw(); }, fail);
+    ways($("way"));
+    draw();
+    const listen = (n, use) => onSnapshot(collection(db, n), snap => { use(snap.docs.map(x => ({ id: x.id, ...x.data() }))); refresh(); }, fail);
     listen("students", r => students = r);
     listen("enrollments", r => enrols = r);
     listen("payments", r => pays = r);
+    listen("subjects", r => subjects = r);
   } catch (err) { fail(err); }
 });
 </script>

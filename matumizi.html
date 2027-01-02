@@ -19,11 +19,9 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 .check{display:flex;gap:10px;align-items:center}
 .check input{width:auto}
 .item{background:var(--card);border-left:5px solid #f2b134;border-radius:7px;padding:12px;margin-top:8px}
-#hist .item{cursor:pointer}
-#hist .small{display:none}
-#hist .open .small{display:flex;gap:6px}
-.small button{flex:1 1 0!important;margin:8px 0 0!important;padding:5px 2px!important;font-size:13px!important}
-[hidden]{display:none}
+.two{display:flex;gap:8px}.two>*{flex:1 1 0;min-width:0}
+.line{display:flex;justify-content:space-between;gap:8px}
+[hidden]{display:none!important}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -37,17 +35,20 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 <div id="app" hidden>
   <label>Mwezi wa ripoti<input id="month" type="month"></label>
   <div class="item" id="sum"></div>
-  <form id="f">
+  <button type="button" id="new">+ Matumizi</button>
+  <form id="f" hidden>
     <label>Tarehe<input id="date" type="date" required></label>
-    <label>Aina<input id="type" list="types" required></label>
-    <datalist id="types"><option>Mshahara</option><option>Kodi</option><option>Vifaa</option><option>Umeme na maji</option><option>Usafiri</option><option>Chakula</option></datalist>
+    <label>Aina ya matumizi<select id="type" required></select></label>
+    <label id="staffBox">Jina la mtumishi<select id="who"></select></label>
+    <label id="payMonthBox">Mshahara wa mwezi<input id="payMonth" type="month"></label>
+    <label id="payeeBox">Aliyelipwa (hiari)<input id="payee"></label>
     <label>Kiasi (TSh)<input id="amt" type="number" min="1" required></label>
-    <label>Aliyelipwa<input id="payee" required></label>
-    <label>Njia<select id="way"><option>TASLIMU</option><option>SIMU</option><option>BENKI</option></select></label>
-    <label>Risiti / maelezo<input id="note"></label>
-    <button>Hifadhi matumizi</button>
+    <label>Njia ya malipo<select id="way"></select></label>
+    <label><span id="noteLabel">Risiti / maelezo</span><input id="note"></label>
+    <label>Aliyepitisha<input id="approver" readonly></label>
+    <div class="two"><button id="save">Hifadhi</button><button type="button" id="cancel">Ghairi</button></div>
   </form>
-  <h2>Matumizi ya mwezi</h2><div id="hist"></div>
+  <h2>Rekodi</h2><div id="hist"></div>
 </div>
 </main>
 <script src="nav.js"></script>
@@ -56,6 +57,7 @@ const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
 const { initializeApp } = await import(base + "app.js");
 const { getAuth, onAuthStateChanged } = await import(base + "auth.js");
 const { initializeFirestore, deleteDoc, arrayUnion, persistentLocalCache, doc, getDoc, collection, onSnapshot, setDoc, updateDoc, serverTimestamp } = await import(base + "firestore.js");
+const { runTransaction } = await import(base + "firestore.js");
 const app = initializeApp({
   apiKey: "AIzaSyAjYO0VH4HW-KzVI9ey45fw7tjF-Xxpyf0",
   authDomain: "dokases-f8d9c.firebaseapp.com",
@@ -69,58 +71,118 @@ const say = t => $("msg").textContent = t;
 const el = (tag, text = "", cls = "") => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const fail = e => say("Imeshindikana: " + (e.code || e.message));
 const money = n => "TSh " + Number(n || 0).toLocaleString("en-US");
-let me, uid, pays = [], costs = [], openId = null;
-const d = new Date();
-const iso = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
-$("date").value = iso;
-$("month").value = iso.slice(0, 7);
+const AINA = ["Ununuzi vifaa", "Kodi", "Motisha", "Mshahara", "Matengenezo", "Ukarabati", "Uchapaji na kopi", "Mengineyo"];
+const NJIA = ["TASLIMU", "LIPA NAMBA", "M-PESA", "MIX BY YAS", "AIRTEL MONEY", "HALOPESA", "BENKI"];
+let me, uid, pays = [], costs = [], staff = [], openId = null, showAll = false;
+const iso = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); };
+const dmy = t => String(t || "").split("-").reverse().join("/");
+const fullName = s => [s.jinaLaKwanza, s.jinaLaKati, s.jinaLaMwisho].filter(Boolean).join(" ");
+const toStaff = () => ["Mshahara", "Motisha"].includes($("type").value);
+$("month").value = iso().slice(0, 7);
+$("type").append(new Option("Chagua aina", ""), ...AINA.map(v => new Option(v)));
 
-function draw() {
-  const inMonth = x => x.tarehe.startsWith($("month").value);
-  const total = list => list.filter(x => inMonth(x) && x.hali === "SAWA").reduce((s, x) => s + x.kiasi, 0);
-  $("sum").textContent = `Mapato ${money(total(pays))} · Matumizi ${money(total(costs))} · Salio ${money(total(pays) - total(costs))}`;
-  $("hist").replaceChildren(...costs.filter(inMonth).sort((a, b) => b.tarehe.localeCompare(a.tarehe)).map(c => {
-    const item = el("div", `${c.tarehe} · ${c.aina} · ${c.mlipwaji} · ${money(c.kiasi)} · ${c.hali}`, "item" + (c.id === openId ? " open" : ""));
-    const acts = [];
-    const stamp = () => ({ updatedBy: uid, updatedAt: serverTimestamp() });
-    if (c.hali === "SAWA") acts.push(["Futa kosa", "kosa", () => {
-      const sababu = prompt("Sababu ya kufuta?")?.trim();
-      if (sababu) updateDoc(doc(db, "expenses", c.id), { hali: "IMEFUTWA", sababu, ...stamp() }).catch(fail);
-    }], ["Hariri", "hariri", () => {
-      const kiasi = Number(prompt("Kiasi sahihi (TSh)", c.kiasi));
-      if (!(kiasi > 0)) return;
-      const maelezo = prompt("Maelezo", c.maelezo || "");
-      if (maelezo === null) return;
-      updateDoc(doc(db, "expenses", c.id), { kiasi, maelezo: maelezo.trim(), historia: arrayUnion({ kiasi: c.kiasi, maelezo: c.maelezo || "", by: uid, at: new Date().toISOString() }), ...stamp() }).catch(fail);
-    }]);
-    acts.push(["Futa", "futa", () => {
-      if (c.hali !== "IMEFUTWA") return say("Bonyeza Futa kosa kwanza, ndipo ufute kabisa.");
-      if (confirm("Futa kabisa? Hairudi.")) deleteDoc(doc(db, "expenses", c.id)).catch(fail);
-    }]);
-    const row = el("div", "", "small");
-    row.append(...actionRow(acts).querySelectorAll("button"));
-    item.append(row);
-    item.onclick = ev => {
-      if (ev.target.closest("button")) return;
-      const open = !item.classList.contains("open");
-      $("hist").querySelectorAll(".item.open").forEach(x => x.classList.remove("open"));
-      item.classList.toggle("open", open);
-      openId = open ? c.id : null;
-    };
-    return item;
-  }));
+function ways(select, value) {
+  select.replaceChildren(...[...new Set([...NJIA, value || "TASLIMU"])].map(v => new Option(v)));
+  select.value = value || "TASLIMU";
 }
-$("month").onchange = draw;
+function form() {
+  const person = toStaff(), salary = $("type").value === "Mshahara";
+  $("staffBox").hidden = !person;
+  $("who").required = person;
+  $("payMonthBox").hidden = !salary;
+  $("payMonth").required = salary;
+  $("payeeBox").hidden = person;
+  const other = $("type").value === "Mengineyo";
+  $("note").required = other;
+  $("noteLabel").textContent = other ? "Maelezo (ya nini?)" : "Risiti / maelezo";
+}
+function staffList() {
+  const old = $("who").value;
+  const list = staff.filter(s => s.hali === "ACTIVE" && (s.maeneo || []).includes("TUITION")).sort((a, b) => fullName(a).localeCompare(fullName(b)));
+  $("who").replaceChildren(new Option("Chagua mtumishi", ""), ...list.map(s => new Option(fullName(s), s.id)));
+  $("who").value = list.some(s => s.id === old) ? old : "";
+}
 
-$("f").onsubmit = ev => {
+function record(c) {
+  const item = el("div", "", "item"), open = openId === c.id, top = el("div"), line = el("div", "", "line");
+  line.append(el("span", c.mlipwaji || c.aina), el("strong", money(c.kiasi)));
+  top.append(el("small", `${c.namba || "—"} · ${dmy(c.tarehe)}${c.hali === "SAWA" ? "" : " · IMEFUTWA"}`), line);
+  top.style.cursor = "pointer";
+  top.onclick = () => { openId = open ? null : c.id; draw(); };
+  item.append(top);
+  if (!open) return item;
+  item.append(el("div", c.aina + (c.mweziWaMshahara ? " · " + c.mweziWaMshahara.split("-").reverse().join("/") : "")), el("div", "Aliyepitisha: " + (c.mlipaji || "")));
+  if (c.hali !== "SAWA") { item.append(el("div", "Sababu: " + (c.sababu || ""))); return item; }
+  const field = (text, input) => { const l = el("label", text); l.append(input); item.append(l); return input; };
+  const date = field("Tarehe", Object.assign(el("input"), { type: "date", value: c.tarehe }));
+  const amt = field("Kiasi (TSh)", Object.assign(el("input"), { type: "number", min: 1, value: c.kiasi }));
+  const way = field("Njia ya malipo", el("select"));
+  ways(way, c.njia);
+  const note = field("Risiti / maelezo", Object.assign(el("input"), { value: c.maelezo || "" }));
+  const stamp = { updatedBy: uid, updatedAt: serverTimestamp() };
+  const button = (text, fn) => Object.assign(el("button", text), { type: "button", onclick: fn });
+  const bar = el("div", "", "two");
+  bar.append(button("Hifadhi", () => {
+    if (!(Number(amt.value) > 0) || !date.value) return say("Jaza tarehe na kiasi.");
+    updateDoc(doc(db, "expenses", c.id), { tarehe: date.value, kiasi: Number(amt.value), njia: way.value, maelezo: note.value.trim(),
+      historia: arrayUnion({ tarehe: c.tarehe, kiasi: c.kiasi, njia: c.njia || "", maelezo: c.maelezo || "", by: uid, at: new Date().toISOString() }), ...stamp }).catch(fail);
+    say("Imehifadhiwa.");
+  }), button("Futa", () => {
+    const sababu = prompt("Sababu ya kufuta?")?.trim();
+    if (sababu) updateDoc(doc(db, "expenses", c.id), { hali: "IMEFUTWA", sababu, ...stamp }).catch(fail);
+  }));
+  item.append(bar);
+  return item;
+}
+function draw() {
+  const inMonth = x => String(x.tarehe).startsWith($("month").value);
+  const total = list => list.filter(x => inMonth(x) && x.hali === "SAWA").reduce((s, x) => s + Number(x.kiasi || 0), 0);
+  $("sum").textContent = `Mapato ${money(total(pays))} · Matumizi ${money(total(costs))} · Salio ${money(total(pays) - total(costs))}`;
+  const list = costs.filter(inMonth).sort((a, b) => b.tarehe.localeCompare(a.tarehe) || String(b.namba || "").localeCompare(String(a.namba || "")));
+  $("hist").replaceChildren(...list.slice(0, showAll ? list.length : 3).map(record));
+  if (!list.length) $("hist").append(el("p", "Hakuna rekodi"));
+  if (list.length > 3) $("hist").append(Object.assign(el("button", showAll ? "Fupisha" : `Zaidi… (${list.length})`), { type: "button", onclick: () => { showAll = !showAll; draw(); } }));
+}
+const refresh = () => { staffList(); if (!$("hist").contains(document.activeElement)) draw(); };
+$("month").onchange = () => { openId = null; showAll = false; draw(); };
+$("type").onchange = form;
+$("new").onclick = () => {
+  say(""); $("f").reset();
+  $("date").value = iso(); $("payMonth").value = iso().slice(0, 7); $("approver").value = me.jina || "";
+  ways($("way")); form(); $("f").hidden = false;
+};
+$("cancel").onclick = () => $("f").hidden = true;
+
+$("f").onsubmit = async ev => {
   ev.preventDefault();
-  setDoc(doc(collection(db, "expenses")), {
-    tarehe: $("date").value, aina: $("type").value.trim(), kiasi: Number($("amt").value),
-    mlipwaji: $("payee").value.trim(), njia: $("way").value, maelezo: $("note").value.trim(),
-    hali: "SAWA", mlipajiId: uid, mlipaji: me.jina || "", createdAt: serverTimestamp()
-  }).catch(fail);
-  $("type").value = $("amt").value = $("payee").value = $("note").value = "";
+  const aina = $("type").value, person = toStaff() ? staff.find(s => s.id === $("who").value) : null;
+  if (toStaff() && !person) return say("Chagua mtumishi.");
+  const mwezi = aina === "Mshahara" ? $("payMonth").value : "";
+  if (mwezi && costs.some(c => c.hali === "SAWA" && c.aina === aina && c.staffId === person.id && c.mweziWaMshahara === mwezi) &&
+    !confirm("Mshahara wa mwezi huu umeshaandikwa kwa mtumishi huyu. Uandike tena?")) return;
+  const row = {
+    moduleId: "TUITION", tarehe: $("date").value, aina, kiasi: Number($("amt").value),
+    mlipwaji: person ? fullName(person) : $("payee").value.trim(), njia: $("way").value, maelezo: $("note").value.trim(),
+    ...(person ? { staffId: person.id } : {}), ...(mwezi ? { mweziWaMshahara: mwezi } : {}),
+    hali: "SAWA", mlipajiId: uid, mlipaji: me.jina || ""
+  };
+  const ref = doc(collection(db, "expenses"));
+  $("save").disabled = true;
+  try {
+    if (navigator.onLine) {
+      const year = row.tarehe.slice(0, 4), counter = doc(db, "counters", "MATUMIZI_" + year);
+      await runTransaction(db, async tx => {
+        const last = ((await tx.get(counter)).data()?.last || 0) + 1;
+        tx.set(counter, { last });
+        tx.set(ref, { ...row, namba: `MT-${year}-${String(last).padStart(4, "0")}`, createdAt: serverTimestamp() });
+      });
+    } else setDoc(ref, { ...row, createdAt: serverTimestamp() }).catch(fail);
+  } catch (err) { return fail(err); }
+  finally { $("save").disabled = false; }
+  $("month").value = row.tarehe.slice(0, 7);
+  $("f").hidden = true;
   say("Matumizi yamehifadhiwa.");
+  draw();
 };
 
 onAuthStateChanged(auth, async user => {
@@ -131,9 +193,10 @@ onAuthStateChanged(auth, async user => {
     if (me.roleId !== "OWNER") return say("Matumizi yanaonekana kwa mmiliki tu.");
     $("app").hidden = false;
     say("");
-    const listen = (n, use) => onSnapshot(collection(db, n), snap => { use(snap.docs.map(x => ({ id: x.id, ...x.data() }))); draw(); }, fail);
+    const listen = (n, use) => onSnapshot(collection(db, n), snap => { use(snap.docs.map(x => ({ id: x.id, ...x.data() }))); refresh(); }, fail);
     listen("payments", r => pays = r);
     listen("expenses", r => costs = r);
+    listen("staff", r => staff = r);
   } catch (err) { fail(err); }
 });
 </script>

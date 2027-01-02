@@ -11,7 +11,7 @@ export function somaTarehe(text) {
   return m && mwezi !== undefined ? new Date(m[3], mwezi, m[1]) : null;
 }
 
-// Hesabu ya ada: kuanzia tarehe ya kwanza ya usajili, kwa wanafunzi ACTIVE tu
+// Hesabu ya ada (kila mwezi): kuanzia tarehe ya kwanza ya usajili, kwa wanafunzi ACTIVE tu
 const startOf = e => {
   const old = somaTarehe(e.tareheYaUsajiliAwali);
   if (old) return old;
@@ -22,6 +22,41 @@ const startOf = e => {
 const addMonths = (d, n) => new Date(d.getFullYear(), d.getMonth() + n,
   Math.min(d.getDate(), new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate()));
 
+// Miezi yote ya ada ya mwanafunzi mmoja; malipo yanafuta mwezi wa zamani kwanza
+export function ratibaYaAda(list, pays) {
+  const rows = [...list].sort((a, b) => a.mwakaWaMasomo - b.mwakaWaMasomo);
+  const anchor = new Date(Math.min(...rows.map(startOf)));
+  const miezi = [];
+  let pool = 0;
+  for (const e of rows) {
+    const paidFor = pays.filter(p => p.enrollmentId === e.id && p.aina === "ADA" && p.hali === "SAWA");
+    if (e.mpangoWaMalipo === "MADA") {
+      // kila mada ina bei yake na inadaiwa mara inapoongezwa
+      for (const t of e.mada || []) {
+        const paid = paidFor.filter(p => p.madaId === t.id).reduce((s, p) => s + Number(p.kiasi || 0), 0);
+        pool += Math.max(0, paid - t.bei);
+        miezi.push({ enrollmentId: e.id, date: somaTarehe(t.tarehe), ada: t.bei, madaId: t.id, jina: t.jina, paid: Math.min(paid, t.bei) });
+      }
+      pool += paidFor.filter(p => !(e.mada || []).some(t => t.id === p.madaId)).reduce((s, p) => s + Number(p.kiasi || 0), 0);
+      continue;
+    }
+    const ada = Number(e.ada);
+    if (!ada) continue;
+    pool += paidFor.reduce((s, p) => s + Number(p.kiasi || 0), 0);
+    for (let k = 0; k < 600; k++) {
+      const d = addMonths(anchor, k), y = Number(e.mwakaWaMasomo);
+      if (d.getFullYear() > y) break;
+      if (d.getFullYear() === y) miezi.push({ enrollmentId: e.id, date: d, ada });
+    }
+  }
+  for (const m of miezi) {
+    const due = m.ada - (m.paid || 0), used = Math.min(pool, due);
+    pool -= used;
+    m.salio = due - used;
+  }
+  return miezi;
+}
+
 export function hesabu(enrols, pays, now = new Date()) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const byStudent = new Map();
@@ -31,23 +66,11 @@ export function hesabu(enrols, pays, now = new Date()) {
     list.sort((a, b) => a.mwakaWaMasomo - b.mwakaWaMasomo);
     const last = list.at(-1);
     if (last.hali !== "ACTIVE") continue;
-    const anchor = new Date(Math.min(...list.map(startOf)));
-    let due = 0, paid = 0, next = null;
-    for (const e of list) {
-      const ada = Number(e.ada);
-      if (!ada) continue;
-      paid += pays.filter(p => p.enrollmentId === e.id && p.aina === "ADA" && p.hali === "SAWA")
-        .reduce((s, p) => s + Number(p.kiasi || 0), 0);
-      const step = e.mpangoWaMalipo === "MWAKA" ? 12 : 1;
-      for (let k = 0; k < 600; k += step) {
-        const d = addMonths(anchor, k), y = Number(e.mwakaWaMasomo);
-        if (d.getFullYear() > y) break;
-        if (d.getFullYear() < y) continue;
-        if (d < today) due += ada;
-        else { if (!next && Math.round((d - today) / 864e5) <= 3) next = { date: d, ada }; break; }
-      }
-    }
-    out.push({ studentId, e: last, deni: Math.max(0, due - paid), karibu: next && paid < due + next.ada ? next.date : null });
+    const miezi = ratibaYaAda(list, pays);
+    const deni = miezi.filter(m => m.madaId || m.date < today).reduce((s, m) => s + m.salio, 0);
+    const next = miezi.find(m => !m.madaId && m.date >= today);
+    const karibu = next && next.salio > 0 && Math.round((next.date - today) / 864e5) <= 3 ? next.date : null;
+    out.push({ studentId, e: last, deni, karibu });
   }
   return out;
 }
