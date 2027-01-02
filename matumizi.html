@@ -22,6 +22,10 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 .two{display:flex;gap:8px}.two>*{flex:1 1 0;min-width:0}
 .line{display:flex;justify-content:space-between;gap:8px}
 [hidden]{display:none!important}
+main{padding-top:4px}
+#msg{margin:4px 0}#msg:empty{display:none}
+.report{display:flex;gap:8px;align-items:center;margin:0}.report select{flex:1;min-width:0;padding:6px}
+.link{display:block;width:auto;margin:8px auto;padding:4px;background:none;border:0;color:inherit;text-decoration:underline;font-weight:400}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -33,7 +37,7 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
 <main>
 <p id="msg" role="status">Inapakia…</p>
 <div id="app" hidden>
-  <label>Mwezi wa ripoti<input id="month" type="month"></label>
+  <label class="report">Mwezi wa ripoti<select id="month"></select></label>
   <div class="item" id="sum"></div>
   <button type="button" id="new">+ Matumizi</button>
   <form id="f" hidden>
@@ -48,7 +52,7 @@ button{background:var(--main);color:#fff;font-weight:600;margin-top:10px}
     <label>Aliyepitisha<input id="approver" readonly></label>
     <div class="two"><button id="save">Hifadhi</button><button type="button" id="cancel">Ghairi</button></div>
   </form>
-  <h2>Rekodi</h2><div id="hist"></div>
+  <div id="hist"></div>
 </div>
 </main>
 <script src="nav.js"></script>
@@ -78,7 +82,14 @@ const iso = () => { const d = new Date(); return [d.getFullYear(), String(d.getM
 const dmy = t => String(t || "").split("-").reverse().join("/");
 const fullName = s => [s.jinaLaKwanza, s.jinaLaKati, s.jinaLaMwisho].filter(Boolean).join(" ");
 const toStaff = () => ["Mshahara", "Motisha"].includes($("type").value);
-$("month").value = iso().slice(0, 7);
+const MONTHS = ["Januari","Februari","Machi","Aprili","Mei","Juni","Julai","Agosti","Septemba","Oktoba","Novemba","Desemba"];
+function months(pick) {
+  const now = iso().slice(0, 7), want = pick || $("month").value || now;
+  const list = [...new Set([now, want, ...[...pays, ...costs].map(x => String(x.tarehe).slice(0, 7))])].sort().reverse();
+  $("month").replaceChildren(...list.map(v => new Option(MONTHS[Number(v.slice(5)) - 1] + " " + v.slice(0, 4), v)));
+  $("month").value = want;
+}
+months();
 $("type").append(new Option("Chagua aina", ""), ...AINA.map(v => new Option(v)));
 
 function ways(select, value) {
@@ -135,19 +146,26 @@ function record(c) {
   return item;
 }
 function draw() {
+  months();
   const inMonth = x => String(x.tarehe).startsWith($("month").value);
   const total = list => list.filter(x => inMonth(x) && x.hali === "SAWA").reduce((s, x) => s + Number(x.kiasi || 0), 0);
-  $("sum").textContent = `Mapato ${money(total(pays))} · Matumizi ${money(total(costs))} · Salio ${money(total(pays) - total(costs))}`;
+  $("sum").replaceChildren(...[["Mapato", total(pays)], ["Matumizi", total(costs)], ["Salio", total(pays) - total(costs)]].map(([text, v]) => {
+    const row = el("div", "", "line");
+    row.append(el("span", text), el("strong", money(v)));
+    return row;
+  }));
   const list = costs.filter(inMonth).sort((a, b) => b.tarehe.localeCompare(a.tarehe) || String(b.namba || "").localeCompare(String(a.namba || "")));
-  $("hist").replaceChildren(...list.slice(0, showAll ? list.length : 3).map(record));
+  $("hist").replaceChildren(...list.slice(0, showAll ? list.length : 2).map(record));
   if (!list.length) $("hist").append(el("p", "Hakuna rekodi"));
-  if (list.length > 3) $("hist").append(Object.assign(el("button", showAll ? "Fupisha" : `Zaidi… (${list.length})`), { type: "button", onclick: () => { showAll = !showAll; draw(); } }));
+  if (list.length > 2) $("hist").append(Object.assign(el("button", showAll ? "Fupisha" : `Tazama zote… (${list.length})`, "link"), { type: "button", onclick: () => { showAll = !showAll; draw(); } }));
 }
 const refresh = () => { staffList(); if (!$("hist").contains(document.activeElement)) draw(); };
 $("month").onchange = () => { openId = null; showAll = false; draw(); };
 $("type").onchange = form;
 $("new").onclick = () => {
-  say(""); $("f").reset();
+  say("");
+  if (!$("f").hidden) return $("f").hidden = true;
+  $("f").reset();
   $("date").value = iso(); $("payMonth").value = iso().slice(0, 7); $("approver").value = me.jina || "";
   ways($("way")); form(); $("f").hidden = false;
 };
@@ -179,7 +197,7 @@ $("f").onsubmit = async ev => {
     } else setDoc(ref, { ...row, createdAt: serverTimestamp() }).catch(fail);
   } catch (err) { return fail(err); }
   finally { $("save").disabled = false; }
-  $("month").value = row.tarehe.slice(0, 7);
+  months(row.tarehe.slice(0, 7));
   $("f").hidden = true;
   say("Matumizi yamehifadhiwa.");
   draw();
